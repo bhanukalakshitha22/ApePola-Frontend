@@ -1,4 +1,5 @@
 import { SellLanding } from '@/views/Sell'
+import { getPlans } from '@/lib/api'
 import { pageMeta, langOf } from '@/lib/meta'
 
 const titles = {"en": "Sell Online with ApePola – Free Store for Sri Lankan Farmers & Entrepreneurs", "si": "අපේ පොළේ විකුණන්න – ගොවීන්ට සහ ස්වයං රැකියා කරුවන්ට නොමිලේ වෙළඳසැලක්", "ta": "ApePola இல் விற்பனை செய்யுங்கள் – விவசாயிகளுக்கு இலவச ஆன்லைன் கடை"}
@@ -9,6 +10,6 @@ export async function generateMetadata({ params }) {
   return pageMeta({ lang, path: '/sell', title: titles[lang], description: descriptions[lang], absoluteTitle: true })
 }
 
-export default function Page() {
-  return <SellLanding />
+export default async function Page() {
+  return <SellLanding plans={await getPlans()} />
 }

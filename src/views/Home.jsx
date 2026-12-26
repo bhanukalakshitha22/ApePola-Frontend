@@ -1,18 +1,25 @@
 'use client'
-import { useState, useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useNavigate } from '@/lib/router'
 import {
-  Search, MapPin, ArrowRight, BadgeCheck, Truck, Wallet, Users, Sprout, Store, ShieldCheck, Smartphone, HandHeart, Languages,
-  CreditCard, QrCode, Landmark, Banknote, PackageCheck, Star, Quote, Sparkles, ChevronRight, Leaf,
+  Search, MapPin, ArrowRight, BadgeCheck, Truck, Wallet, Sprout, Store, ShieldCheck, Smartphone, HandHeart, Languages,
+  CreditCard, QrCode, Landmark, Banknote, PackageCheck, Sparkles, ChevronRight, Percent,
 } from 'lucide-react'
+import { useApp } from '@/context/AppContext'
+import { ProductCard, ProductPicture, StoreCard, StoreCover, StoreLogo } from '@/components/shop'
+import { useSite } from '@/components/SiteData'
+import { SectionHeader } from '@/components/ui'
 import { VerifiedTick } from '@/components/verification'
-import { useReviews } from '@/context/ReviewsContext'
-import { useApp, money } from '@/context/AppContext'
-import { byFairScore, categories, products, sellers, banners, testimonials, provinces, districtsOf, sellerById } from '@/data/catalog'
-import { ProductCard, StoreCard, SectionHeader, Stars, Thumb } from '@/components/ui'
+import { rs } from '@/lib/product'
+import { lookOf, pick } from '@/lib/site'
+import { useProductsQuery, useStoresQuery } from '@/store/api'
 
-function Hero() {
-  const { t } = useApp()
+function Hero({ numbers, products, stores }) {
+  // The shop with the most products in this list, so its picture is not empty.
+  const ofShop = (s) => products.filter((p) => p.store.id === s.id)
+  const shown = [...stores].sort((a, b) => ofShop(b).length - ofShop(a).length)[0]
+  const { t, lang } = useApp()
+  const site = useSite()
   const navigate = useNavigate()
   const [q, setQ] = useState('')
   const [district, setDistrict] = useState('')
@@ -53,9 +60,9 @@ function Hero() {
             </div>
             <div className="relative sm:w-48 sm:border-l sm:border-slate-100">
               <MapPin size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-brand-600" />
-              <select value={district} onChange={(e) => setDistrict(e.target.value)} className="w-full appearance-none rounded-xl bg-transparent py-3 pl-9 pr-3 text-sm text-slate-700 outline-none">
+              <select aria-label="District" value={district} onChange={(e) => setDistrict(e.target.value)} className="w-full appearance-none rounded-xl bg-transparent py-3 pl-9 pr-3 text-sm text-slate-700 outline-none">
                 <option value="">All of Sri Lanka</option>
-                {districtsOf().map((d) => <option key={d}>{d}</option>)}
+                {site.districts.map((d) => <option key={d.id} value={d.slug}>{pick(d.name, lang)}</option>)}
               </select>
             </div>
             <button className="btn-sun px-6 py-3">Search</button>
@@ -69,9 +76,9 @@ function Hero() {
           </div>
 
           <div className="mt-10 grid max-w-lg grid-cols-3 gap-6 border-t border-white/15 pt-8">
-            {[['1,280+', 'Entrepreneurs'], ['25', 'Districts reached'], ['18k+', 'Happy customers']].map(([n, l]) => (
+            {[[numbers.shops, numbers.shops === 1 ? 'Shop' : 'Shops'], [numbers.products, 'Products'], [numbers.districts, 'Districts with products']].map(([n, l]) => (
               <div key={l}>
-                <div className="text-2xl font-extrabold text-white sm:text-3xl">{n}</div>
+                <div className="text-2xl font-extrabold text-white sm:text-3xl">{n.toLocaleString('en-LK')}</div>
                 <div className="text-xs text-brand-200 sm:text-sm">{l}</div>
               </div>
             ))}
@@ -81,20 +88,20 @@ function Hero() {
         {/* visual collage */}
         <div className="relative hidden h-[520px] lg:block">
           <div className="absolute left-10 top-6 w-72 rotate-[-4deg] animate-float">
-            <StorefrontMock />
+            {shown && <StorefrontMock store={shown} products={ofShop(shown)} />}
           </div>
           <div className="absolute right-0 top-24 w-56 rotate-[5deg] animate-float [animation-delay:1.5s]">
-            <MiniProduct id="p15" />
+            {products[0] && <MiniProduct product={products[0]} />}
           </div>
           <div className="absolute bottom-6 left-24 w-56 rotate-[3deg] animate-float [animation-delay:.8s]">
-            <MiniProduct id="p4" />
+            {products[1] && <MiniProduct product={products[1]} />}
           </div>
           <div className="absolute bottom-24 right-8 animate-float [animation-delay:2.2s]">
             <div className="card flex items-center gap-3 px-4 py-3">
               <div className="grid h-10 w-10 place-items-center rounded-full bg-brand-100 text-brand-700"><PackageCheck size={20} /></div>
               <div>
-                <div className="text-xs text-slate-500">Order ORD-24117-B</div>
-                <div className="text-sm font-bold text-slate-800">Out for delivery 🚚</div>
+                <div className="text-xs text-slate-500">Your parcel</div>
+                <div className="text-sm font-bold text-slate-800">Track it to your door 🚚</div>
               </div>
             </div>
           </div>
@@ -110,24 +117,21 @@ function Hero() {
   )
 }
 
-function StorefrontMock() {
-  const s = sellerById('s1')
-  const items = products.filter((p) => p.sellerId === 's1')
+function StorefrontMock({ store, products }) {
+  const { lang } = useApp()
+  const site = useSite()
   return (
     <div className="card overflow-hidden shadow-2xl shadow-brand-950/30">
-      <div className={`h-16 bg-gradient-to-r ${s.cover}`} />
-      <div className="px-4 pb-4">
-        <div className="-mt-7 grid h-12 w-12 place-items-center rounded-xl border-4 border-white bg-white text-2xl shadow">{s.emoji}</div>
-        <div className="mt-2 flex items-center gap-1 text-sm font-bold">{s.name} <VerifiedTick id={s.id} size={14} /></div>
-        <div className="flex items-center gap-1 text-[11px] text-slate-500"><MapPin size={10} /> {s.district}, Sri Lanka</div>
+      <StoreCover store={store} className="h-16" />
+      <div className="relative px-4 pb-4">
+        <StoreLogo store={store} className="-mt-7 h-12 w-12 rounded-xl border-4 border-white text-xl shadow" />
+        <div className="mt-2 flex items-center gap-1 text-sm font-bold">{store.name} <VerifiedTick level={store.badge} size={14} /></div>
+        <div className="flex items-center gap-1 text-[11px] text-slate-500"><MapPin size={10} /> {site.districtName(store.districtId, lang)}, Sri Lanka</div>
         <div className="mt-3 grid grid-cols-3 gap-2">
-          {items.map((p) => (
+          {products.slice(0, 3).map((p) => (
             <div key={p.id} className="overflow-hidden rounded-lg border border-slate-100">
-              <Thumb emoji={p.emoji} bg={p.bg} className="h-14" size="text-2xl" />
-              <div className="p-1.5">
-                <div className="truncate text-[10px] font-medium text-slate-600">{p.name.split(' ').slice(-2).join(' ')}</div>
-                <div className="text-[11px] font-bold text-brand-700">{money(p.price)}</div>
-              </div>
+              <ProductPicture src={p.imageUrl} category={p.category} className="h-14" size="text-2xl" />
+              <div className="p-1.5"><div className="truncate text-[10px] font-medium text-slate-600">{pick(p.name, lang)}</div><div className="text-[11px] font-bold text-brand-700">{rs(p.fromPrice)}</div></div>
             </div>
           ))}
         </div>
@@ -136,36 +140,32 @@ function StorefrontMock() {
   )
 }
 
-function MiniProduct({ id }) {
-  const p = products.find((x) => x.id === id)
-  const s = sellerById(p.sellerId)
-  const { statsOfProduct } = useReviews()
+function MiniProduct({ product: p }) {
+  const { lang } = useApp()
   return (
     <div className="card overflow-hidden shadow-2xl shadow-brand-950/30">
-      <Thumb emoji={p.emoji} bg={p.bg} className="h-28" size="text-5xl" />
+      <ProductPicture src={p.imageUrl} category={p.category} className="h-28" size="text-5xl" />
       <div className="p-3">
-        <div className="text-[11px] text-brand-700">{s.name}</div>
-        <div className="truncate text-sm font-semibold">{p.name}</div>
-        <div className="mt-1 flex items-center justify-between">
-          <span className="font-extrabold text-brand-800">{money(p.discountPrice ?? p.price)}</span>
-          <Stars value={statsOfProduct(p.id).avg} size={10} />
-        </div>
+        <div className="text-[11px] text-brand-700">{p.store.name}</div>
+        <div className="truncate text-sm font-semibold">{pick(p.name, lang)}</div>
+        <div className="mt-1 font-extrabold text-brand-800">{rs(p.fromPrice)}</div>
       </div>
     </div>
   )
 }
 
 function Categories() {
-  const { t } = useApp()
+  const { t, lang } = useApp()
+  const site = useSite()
   return (
     <section className="container-x py-14">
       <SectionHeader eyebrow="Explore" title={t('byCategory')} subtitle="From up-country vegetables to hand-drawn batik — everything is made or grown by local hands." action={<Link to="/shop" className="btn-outline">{t('viewAll')} <ArrowRight size={16} /></Link>} />
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        {categories.map((c, i) => (
-          <Link key={c.id} to={`/shop?category=${c.id}`} style={{ animationDelay: `${i * 50}ms` }} className={`group relative overflow-hidden rounded-2xl bg-gradient-to-br ${c.color} p-5 ring-1 ring-black/5 transition animate-fade-up hover:-translate-y-1 hover:shadow-lg`}>
-            <div className="text-4xl transition duration-300 group-hover:scale-110 sm:text-5xl">{c.emoji}</div>
-            <div className="mt-4 font-bold text-slate-800">{c.name}</div>
-            <div className="text-xs text-slate-500">{c.count} products</div>
+        {site.categories.map((c, i) => (
+          <Link key={c.id} to={`/shop?category=${c.slug}`} style={{ animationDelay: `${i * 50}ms` }} className={`group relative overflow-hidden rounded-2xl bg-gradient-to-br ${lookOf(c.slug).color} p-5 ring-1 ring-black/5 transition animate-fade-up hover:-translate-y-1 hover:shadow-lg`}>
+            <div className="text-4xl transition duration-300 group-hover:scale-110 sm:text-5xl">{lookOf(c.slug).emoji}</div>
+            <div className="mt-4 font-bold text-slate-800">{pick(c.name, lang)}</div>
+            <div className="text-xs text-slate-500">{site.productsIn({ category: c.slug })} products</div>
             <ChevronRight className="absolute bottom-5 right-4 text-slate-400 transition group-hover:translate-x-1 group-hover:text-brand-700" size={18} />
           </Link>
         ))}
@@ -174,44 +174,40 @@ function Categories() {
   )
 }
 
-function Banners() {
+/** Banners from the administrator. Without any, this part is not shown. */
+function Banners({ banners }) {
+  const { lang } = useApp()
+  if (!banners.length) return null
   return (
     <section className="container-x grid gap-5 md:grid-cols-2">
-      {banners.map((b, i) => (
-        <Link key={b.id} to={b.to} className={`group relative overflow-hidden rounded-3xl bg-gradient-to-br ${b.bg} p-8 transition hover:shadow-xl`}>
-          <div className="leaf-pattern absolute inset-0" />
-          <div className="relative max-w-[65%]">
-            <span className={`chip ${i === 0 ? 'bg-brand-800 text-sun-300' : 'bg-sun-400 text-brand-950'}`}>Limited time</span>
-            <h3 className={`mt-3 text-2xl font-extrabold ${i === 0 ? 'text-brand-950' : 'text-white'}`}>{b.title}</h3>
-            <p className={`mt-1 text-sm ${i === 0 ? 'text-brand-900/80' : 'text-brand-50/90'}`}>{b.subtitle}</p>
-            <span className={`mt-5 inline-flex items-center gap-2 text-sm font-bold ${i === 0 ? 'text-brand-900' : 'text-sun-300'}`}>{b.cta} <ArrowRight size={16} className="transition group-hover:translate-x-1" /></span>
-          </div>
-          <div className="absolute -bottom-4 right-4 text-[7rem] transition duration-500 group-hover:rotate-6 group-hover:scale-110">{b.emoji}</div>
-        </Link>
-      ))}
+      {banners.map((b) => {
+        const picture = <img src={b.imageUrl} alt={pick(b.title, lang)} loading="lazy" className="aspect-[5/2] w-full object-cover transition duration-500 group-hover:scale-105" />
+        const box = 'group block overflow-hidden rounded-3xl transition hover:shadow-xl'
+        return b.link ? <Link key={b.id} to={b.link} className={box}>{picture}</Link> : <div key={b.id} className={box}>{picture}</div>
+      })}
     </section>
   )
 }
 
-function Featured() {
-  const { t } = useApp()
-  const tabs = [{ id: 'all', name: 'All' }, ...categories.slice(0, 5)]
-  const [tab, setTab] = useState('all')
-  const list = useMemo(() => {
-    const base = tab === 'all' ? products.filter((p) => p.featured) : products.filter((p) => p.category === tab)
-    return base.slice(0, 8)
-  }, [tab])
+function Featured({ featured }) {
+  const { t, lang } = useApp()
+  const site = useSite()
+  const [tab, setTab] = useState(null)
+  const { data, isFetching } = useProductsQuery({ category: tab, sort: 'popular', size: 8 }, { skip: !tab })
+  const list = tab ? data?.items ?? [] : featured
+  const tabs = [{ slug: null, label: 'All' }, ...site.categories.filter((c) => site.productsIn({ category: c.slug })).slice(0, 5).map((c) => ({ slug: c.slug, label: pick(c.name, lang) }))]
+  if (!featured.length) return null
   return (
     <section className="container-x py-16">
-      <SectionHeader eyebrow="Handpicked" title={t('featured')} subtitle="Best-loved products from verified entrepreneurs this week." />
+      <SectionHeader eyebrow="Handpicked" title={t('featured')} subtitle="Good things from local entrepreneurs." />
       <div className="no-scrollbar -mt-2 mb-6 flex gap-2 overflow-x-auto">
         {tabs.map((x) => (
-          <button key={x.id} onClick={() => setTab(x.id)} className={`shrink-0 rounded-full px-4 py-2 text-sm font-semibold transition ${tab === x.id ? 'bg-brand-600 text-white shadow-md shadow-brand-600/20' : 'bg-slate-100 text-slate-600 hover:bg-brand-50 hover:text-brand-700'}`}>
-            {x.emoji && <span className="mr-1">{x.emoji}</span>}{x.name}
+          <button key={x.slug} onClick={() => setTab(x.slug)} aria-pressed={tab === x.slug} className={`shrink-0 rounded-full px-4 py-2 text-sm font-semibold transition ${tab === x.slug ? 'bg-brand-600 text-white shadow-md shadow-brand-600/20' : 'bg-slate-100 text-slate-600 hover:bg-brand-50 hover:text-brand-700'}`}>
+            {x.slug && <span className="mr-1">{lookOf(x.slug).emoji}</span>}{x.label}
           </button>
         ))}
       </div>
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4 lg:gap-6">
+      <div className={`grid min-h-40 grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4 lg:gap-6 ${isFetching ? 'opacity-50' : ''}`}>
         {list.map((p) => <ProductCard key={p.id} product={p} />)}
       </div>
       <div className="mt-10 text-center">
@@ -221,10 +217,17 @@ function Featured() {
   )
 }
 
-function DiscoverByLocation() {
-  const [province, setProvince] = useState('Central')
-  const districts = districtsOf(province)
-  const nearby = sellers.filter((s) => s.province === province)
+function DiscoverByLocation({ stores }) {
+  const { lang } = useApp()
+  const site = useSite()
+  // Starts with the province that has the most products.
+  const best = useMemo(() => [...site.provinces].sort((a, b) => site.productsIn({ provinceId: b.id }) - site.productsIn({ provinceId: a.id }))[0], [site])
+  const [chosen, setChosen] = useState(null)
+  const province = chosen ?? best
+  const first = stores.filter((s) => site.district(s.districtId)?.provinceId === province?.id).slice(0, 6)
+  const { data, isFetching } = useStoresQuery({ provinceId: province?.id, size: 6 }, { skip: !chosen })
+  const nearby = chosen ? data?.items ?? first : first
+  if (!province) return null
   return (
     <section className="relative overflow-hidden bg-gradient-to-b from-sun-50 to-white py-16">
       <div className="container-x">
@@ -233,12 +236,12 @@ function DiscoverByLocation() {
           <div className="card p-5">
             <div className="mb-3 text-sm font-semibold text-slate-700">Choose a province</div>
             <div className="space-y-1.5">
-              {provinces.map((p) => {
-                const count = sellers.filter((s) => s.province === p).length
+              {site.provinces.map((p) => {
+                const [on, count] = [p.id === province.id, site.productsIn({ provinceId: p.id })]
                 return (
-                  <button key={p} onClick={() => setProvince(p)} className={`flex w-full items-center justify-between rounded-xl px-4 py-3 text-left text-sm font-medium transition ${province === p ? 'bg-brand-600 text-white shadow-md shadow-brand-600/20' : 'text-slate-600 hover:bg-brand-50'}`}>
-                    <span className="flex items-center gap-2"><MapPin size={15} /> {p}</span>
-                    <span className={`chip ${province === p ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'}`}>{count} {count === 1 ? 'store' : 'stores'}</span>
+                  <button key={p.id} onClick={() => setChosen(p)} aria-pressed={on} className={`flex w-full items-center justify-between rounded-xl px-4 py-3 text-left text-sm font-medium transition ${on ? 'bg-brand-600 text-white shadow-md shadow-brand-600/20' : 'text-slate-600 hover:bg-brand-50'}`}>
+                    <span className="flex items-center gap-2"><MapPin size={15} className="shrink-0" /> {pick(p.name, lang)}</span>
+                    <span className={`chip shrink-0 ${on ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'}`}>{count} {count === 1 ? 'product' : 'products'}</span>
                   </button>
                 )
               })}
@@ -246,20 +249,20 @@ function DiscoverByLocation() {
             <div className="mt-5 border-t border-slate-100 pt-4">
               <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">Districts</div>
               <div className="flex flex-wrap gap-2">
-                {districts.map((d) => <Link key={d} to={`/shop?district=${d}`} className="chip bg-sun-100 text-sun-600 hover:bg-sun-200">{d}</Link>)}
+                {province.districts.map((d) => <Link key={d.id} to={`/shop?district=${d.slug}`} className="chip bg-sun-100 text-sun-600 hover:bg-sun-200">{pick(d.name, lang)}</Link>)}
               </div>
             </div>
           </div>
-          <div>
+          <div className={isFetching ? 'opacity-50' : ''}>
             {nearby.length ? (
               <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-                {nearby.map((s) => <StoreCard key={s.id} seller={s} />)}
+                {nearby.map((s) => <StoreCard key={s.id} store={s} />)}
               </div>
             ) : (
               <div className="card grid h-full place-items-center p-10 text-center text-slate-500">
                 <div>
                   <div className="text-5xl">🌱</div>
-                  <p className="mt-3 font-semibold">No shops in {province} Province yet. Be the first!</p>
+                  <p className="mt-3 font-semibold">No shops in {pick(province.name, lang)} yet. Be the first!</p>
                   <Link to="/sell" className="btn-primary mt-4">Open a shop</Link>
                 </div>
               </div>
@@ -315,15 +318,14 @@ function HowItWorks() {
   )
 }
 
-function TopStores() {
+function TopStores({ stores }) {
   const { t } = useApp()
-  const { statsOfStore } = useReviews()
-  const top = [...sellers].sort(byFairScore(statsOfStore)).slice(0, 4)
+  if (!stores.length) return null
   return (
     <section className="container-x py-16">
       <SectionHeader eyebrow="Meet the makers" title={t('topStores')} subtitle="Every storefront is run by a real person or family — no warehouses, no middlemen." action={<Link to="/stores" className="btn-outline">All stores <ArrowRight size={16} /></Link>} />
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-        {top.map((s) => <StoreCard key={s.id} seller={s} />)}
+        {stores.slice(0, 4).map((s) => <StoreCard key={s.id} store={s} />)}
       </div>
     </section>
   )
@@ -331,10 +333,10 @@ function TopStores() {
 
 function Impact() {
   const stats = [
-    { icon: HandHeart, n: 'Rs. 42M+', l: 'Paid directly to producers' },
-    { icon: Users, n: '61%', l: 'Women-led businesses' },
-    { icon: Leaf, n: '340+', l: 'Villages connected' },
-    { icon: Languages, n: '3', l: 'Languages supported' },
+    { icon: HandHeart, n: '0', l: 'Middlemen between you and the maker' },
+    { icon: Percent, n: 'Rs. 0', l: 'To open a shop' },
+    { icon: ShieldCheck, n: 'NIC', l: 'Checked for every seller' },
+    { icon: Languages, n: '3', l: 'Languages: සිංහල, தமிழ், English' },
   ]
   return (
     <section className="container-x">
@@ -362,9 +364,9 @@ function Impact() {
   )
 }
 
-function NewArrivals() {
+function NewArrivals({ list }) {
   const { t } = useApp()
-  const list = [...products].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 4)
+  if (!list.length) return null
   return (
     <section className="container-x py-16">
       <SectionHeader eyebrow="Just in" title={t('newArrivals')} action={<Link to="/shop?sort=newest" className="btn-outline">{t('viewAll')} <ArrowRight size={16} /></Link>} />
@@ -430,8 +432,8 @@ function SellerCta() {
         <div className="relative hidden items-center justify-center p-12 lg:flex">
           <div className="card w-full max-w-sm p-6 shadow-2xl">
             <div className="flex items-center justify-between">
-              <div className="text-sm font-semibold text-slate-500">This month · Village Craft House</div>
-              <span className="chip bg-brand-50 text-brand-700">+22%</span>
+              <div className="text-sm font-semibold text-slate-500">Your shop’s month</div>
+              <span className="chip bg-brand-50 text-brand-700">Example</span>
             </div>
             <div className="mt-2 text-3xl font-extrabold text-slate-900">Rs. 118,300</div>
             <div className="mt-6 flex h-32 items-end gap-2">
@@ -454,67 +456,20 @@ function SellerCta() {
   )
 }
 
-function Testimonials() {
-  return (
-    <section className="bg-brand-50/60 py-16">
-      <div className="container-x">
-        <SectionHeader eyebrow="Stories" title="Voices from our community" />
-        <div className="grid gap-6 md:grid-cols-3">
-          {testimonials.map((x) => (
-            <figure key={x.name} className="card relative p-6">
-              <Quote className="absolute right-5 top-5 text-sun-300" size={34} />
-              <div className="flex gap-0.5">{[1, 2, 3, 4, 5].map((i) => <Star key={i} size={15} className="fill-sun-400 text-sun-400" />)}</div>
-              <blockquote className="mt-4 leading-relaxed text-slate-600">"{x.text}"</blockquote>
-              <figcaption className="mt-5 flex items-center gap-3 border-t border-slate-100 pt-4">
-                <span className="grid h-11 w-11 place-items-center rounded-full bg-sun-100 text-2xl">{x.emoji}</span>
-                <span>
-                  <span className="block font-bold text-slate-800">{x.name}</span>
-                  <span className="text-xs text-slate-500">{x.role}</span>
-                </span>
-              </figcaption>
-            </figure>
-          ))}
-        </div>
-      </div>
-    </section>
-  )
-}
-
-function Newsletter() {
-  const { toast } = useApp()
-  const [email, setEmail] = useState('')
-  return (
-    <section className="container-x pt-16">
-      <div className="flex flex-col items-center justify-between gap-6 rounded-3xl border border-brand-100 bg-gradient-to-r from-white via-brand-50 to-sun-50 p-8 md:flex-row md:p-10">
-        <div>
-          <h3 className="text-2xl font-extrabold text-slate-900">Get fresh picks every Friday 🌿</h3>
-          <p className="mt-1 text-slate-500">Seasonal harvests, new makers and member-only offers. No spam, ever.</p>
-        </div>
-        <form onSubmit={(e) => { e.preventDefault(); if (email) { toast('Subscribed! Welcome to the ApePola family.'); setEmail('') } }} className="flex w-full max-w-md gap-2">
-          <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email or mobile number" className="input" />
-          <button className="btn-primary shrink-0">Subscribe</button>
-        </form>
-      </div>
-    </section>
-  )
-}
-
-export default function Home() {
+export default function Home({ banners, featured, newest, stores, numbers }) {
   return (
     <>
-      <Hero />
+      <Hero numbers={numbers} products={featured} stores={stores} />
       <Categories />
-      <Banners />
-      <Featured />
-      <DiscoverByLocation />
+      <Banners banners={banners} />
+      <Featured featured={featured} />
+      <DiscoverByLocation stores={stores} />
       <HowItWorks />
       <Impact />
-      <TopStores />
+      <TopStores stores={stores} />
       <PaymentsDelivery />
-      <NewArrivals />
+      <NewArrivals list={newest} />
       <SellerCta />
-      <Testimonials />
-      <Newsletter />
     </>
   )
 }

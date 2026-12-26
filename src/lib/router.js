@@ -30,7 +30,7 @@ export function NavLink({ to, end, className, children, ...rest }) {
 export function useNavigate() {
   const router = useRouter()
   const lang = useLang()
-  return useCallback((to) => router.push(localize(to, lang)), [router, lang])
+  return useCallback((to, { replace } = {}) => router[replace ? 'replace' : 'push'](localize(to, lang)), [router, lang])
 }
 
 export function useParams() {

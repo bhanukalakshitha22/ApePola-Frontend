@@ -1,143 +1,112 @@
 'use client'
-// Admin: check customer (B2C) and business (B2B) reviews. An admin can hide a review or show it again,
-// always with a reason and a record, but can never edit the words or stars.
-import { useState } from 'react'
-import { Eye, EyeOff, Flag, Search, Star } from 'lucide-react'
-import { useApp, fmtDate } from '@/context/AppContext'
-import { useReviews } from '@/context/ReviewsContext'
-import { useB2B } from '@/context/B2BContext'
-import { businessById } from '@/data/b2b'
-import { productById, sellerById } from '@/data/catalog'
-import { EmptyState, Modal, StatCard, Stars } from '@/components/ui'
+// An administrator keeps, hides or shows a review, always with a reason, but never changes its words or stars (REV-05 to REV-08).
+import { useRef, useState } from 'react'
+import { Eye, EyeOff, Flag, Search } from 'lucide-react'
+import { StaffGate, Tabs } from '@/components/finance'
+import { NEWS, Wait } from '@/components/order'
+import { Pages } from '@/components/Pages'
 import { REVIEW_REASONS } from '@/components/reviews'
+import { EmptyState, Modal, Stars } from '@/components/ui'
+import { fmtDate, useApp } from '@/context/AppContext'
+import { Link, useSearchParams } from '@/lib/router'
+import { problemText, useAllReviewsQuery, useDecideReviewMutation } from '@/store/api'
 
-const TYPES = [['b2c', 'Customer reviews (B2C)'], ['b2b', 'Business reviews (B2B)']]
-
-/** Both kinds of review in one shape, so the page has a single list. */
-function useModeration(type) {
-  const b2c = useReviews()
-  const b2b = useB2B()
-  const source = type === 'b2c' ? b2c : b2b
-  const rows = source.reviews.map((r) => ({
-    ...r,
-    ...(type === 'b2c'
-      ? { author: r.user, about: sellerById(r.sellerId).name, item: productById(r.productId).name }
-      : { author: businessById(r.by).name, about: businessById(r.about).name, item: r.items }),
-    reports: source.reports
-      .filter((x) => x.reviewId === r.id && x.status === 'Open')
-      .map((x) => ({ ...x, reporter: type === 'b2c' ? x.reporter : businessById(x.reporter).name })),
-  }))
-  const name = (r) => `${type === 'b2c' ? 'customer' : 'B2B'} review by ${r.author} about ${r.about} (${r.orderId})`
-  return {
-    rows,
-    log: b2c.log.filter((x) => (x.area ?? 'reviews') === 'reviews'),
-    hide: (r, reason, note) => {
-      source.setReviewHidden(r.id, { reason, note, by: b2c.admin, at: new Date().toISOString() })
-      source.resolveReviewReports(r.id, 'Review hidden')
-      b2c.record(`Hid ${name(r)}. Reason: ${reason}${note ? `. ${note}` : ''}`)
-    },
-    show: (r) => { source.setReviewHidden(r.id, null); b2c.record(`Showed again ${name(r)}`) },
-    keep: (r) => { source.resolveReviewReports(r.id, 'Dismissed'); b2c.record(`Kept ${name(r)} after a report`) },
-  }
+const TABS = [['reported', 'Reported'], ['all', 'All reviews'], ['hidden', 'Hidden']]
+const DID = { keep: 'Kept', hide: 'Hidden', show: 'Shown again' }
+const STEPS = {
+  keep: { title: 'Keep this review?', button: 'Keep review', done: 'Kept. The reports are closed.', why: 'Why does it stay? Only administrators read this.' },
+  show: { title: 'Show this review again?', button: 'Show again', done: 'Everyone can see it again', why: 'Why do we show it again? Only administrators read this.' },
+  hide: { title: 'Hide this review?', button: 'Hide review', done: 'Hidden. It no longer counts in the stars.' },
 }
 
-export function AdminReviews({ initialType }) {
+function Decide({ step, review: r, onClose }) {
   const { toast } = useApp()
-  const [type, setType] = useState(initialType)
-  const [q, setQ] = useState('')
-  const [stars, setStars] = useState('')
-  const [status, setStatus] = useState('all')
-  const [hiding, setHiding] = useState(null)
-  const { rows, log, hide, show, keep } = useModeration(type)
-
-  const tests = { all: () => true, reported: (r) => r.reports.length > 0, shown: (r) => !r.hidden, hidden: (r) => !!r.hidden }
-  const list = rows
-    .filter(tests[status])
-    .filter((r) => !stars || (stars === 'low' ? r.rating <= 2 : r.rating === +stars))
-    .filter((r) => `${r.author} ${r.about} ${r.item} ${r.text} ${r.orderId}`.toLowerCase().includes(q.trim().toLowerCase()))
-    .sort((a, b) => !!b.reports.length - !!a.reports.length || b.at.localeCompare(a.at))
-  const count = (key) => rows.filter(tests[key]).length
-
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Review type">
-        {TYPES.map(([k, l]) => <button key={k} aria-pressed={type === k} onClick={() => { setType(k); setStatus('all') }} className={`btn ${type === k ? 'bg-brand-600 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200'}`}>{l}</button>)}
-      </div>
-      <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard icon={Star} label="Written reviews" value={rows.length} />
-        <StatCard icon={Flag} label="Reported, waiting for a decision" value={count('reported')} tone="rose" />
-        <StatCard icon={EyeOff} label="Hidden" value={count('hidden')} tone="sun" />
-      </div>
-
-      <div className="card">
-        <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 p-4">
-          <div className="relative min-w-56 flex-1">
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input className="input pl-9" aria-label="Search reviews" placeholder="Search by name, product, order or words…" value={q} onChange={(e) => setQ(e.target.value)} />
-          </div>
-          <select className="input w-auto" aria-label="Stars" value={stars} onChange={(e) => setStars(e.target.value)}>
-            <option value="">All stars</option><option value="low">Low (1–2 stars)</option>{[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n} star{n > 1 && 's'}</option>)}
-          </select>
-          <select className="input w-auto" aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
-            <option value="all">All reviews</option><option value="reported">Reported</option><option value="shown">Shown</option><option value="hidden">Hidden</option>
-          </select>
-        </div>
-        {list.length === 0 ? <EmptyState emoji="⭐" title="No reviews match" text="Try another search or filter." /> : (
-          <div className="divide-y divide-slate-100">
-            {list.map((r) => (
-              <article key={r.id} className="flex flex-col gap-3 p-5 lg:flex-row lg:items-start lg:justify-between lg:gap-8">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Stars value={r.rating} size={14} />
-                    <span className="font-semibold text-slate-800">{r.author}</span>
-                    <span className="text-sm text-slate-500">about <b className="font-semibold text-slate-700">{r.about}</b></span>
-                    {r.hidden && <span className="chip bg-slate-200 text-slate-600"><EyeOff size={11} /> Hidden</span>}
-                  </div>
-                  <div className="mt-0.5 text-xs text-slate-500">{r.item} · Order {r.orderId} · {fmtDate(r.at)}</div>
-                  <p className={`mt-2 text-sm ${r.text ? 'text-slate-700' : 'text-slate-400'}`}>{r.text || 'Rated without a comment.'}</p>
-                  {r.reply && <p className="mt-2 rounded-xl bg-slate-50 p-3 text-sm text-slate-600"><b>Reply:</b> {r.reply.text}</p>}
-                  {r.reports.map((x) => <div key={x.id} className="mt-2 rounded-xl bg-rose-50 p-3 text-sm text-rose-800"><b><Flag size={12} className="mr-1 inline" />Reported by {x.reporter}: {x.reason.replace(/^Review: /, '')}</b>{x.details && <p className="mt-0.5">{x.details}</p>}</div>)}
-                  {r.hidden && <p className="mt-2 text-xs text-slate-500">Hidden{r.hidden.by && ` by ${r.hidden.by} on ${fmtDate(r.hidden.at, true)}`}. Reason: {r.hidden.reason ?? 'not recorded'}{r.hidden.note && `. ${r.hidden.note}`}</p>}
-                </div>
-                <div className="flex shrink-0 flex-wrap gap-2">
-                  {r.hidden
-                    ? <button className="btn-outline px-3 py-1.5 text-xs" onClick={() => { show(r); toast('Review is shown again') }}><Eye size={14} /> Show again</button>
-                    : <>
-                      {r.reports.length > 0 && <button className="btn-outline px-3 py-1.5 text-xs" onClick={() => { keep(r); toast('Review kept. The report is closed.') }}>Keep review</button>}
-                      <button className="btn-danger px-3 py-1.5 text-xs" onClick={() => setHiding(r)}><EyeOff size={14} /> Hide</button>
-                    </>}
-                </div>
-              </article>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <div className="card">
-        <h3 className="border-b border-slate-100 px-5 py-4 font-bold text-slate-800">Moderation record</h3>
-        {log.length === 0 ? <p className="p-5 text-sm text-slate-500">No decisions yet. Every review you hide, keep or show again is listed here.</p> : (
-          <div className="max-h-80 divide-y divide-slate-100 overflow-y-auto">{log.map((a, i) => <div key={i} className="px-5 py-3 text-sm"><div className="text-slate-700">{a.action}</div><div className="text-xs text-slate-500">{a.who} · {fmtDate(a.at, true)}</div></div>)}</div>
-        )}
-      </div>
-
-      {hiding && <HideModal review={hiding} onClose={() => setHiding(null)} onHide={(reason, note) => { hide(hiding, reason, note); setHiding(null); toast('Review hidden. It no longer counts in the rating.') }} />}
-    </div>
-  )
-}
-
-function HideModal({ review, onHide, onClose }) {
+  const [decide, { isLoading, error }] = useDecideReviewMutation()
   const [reason, setReason] = useState('')
   const [note, setNote] = useState('')
-  const needsNote = reason === 'Other'
+  const sent = useRef(false)
+  const s = STEPS[step]
+  const hide = step === 'hide'
+  const submit = async (e) => {
+    e.preventDefault()
+    const why = hide ? [reason !== 'Other' && `${reason}.`, note.trim()].filter(Boolean).join(' ') : note.trim()
+    if (sent.current || !why) return
+    sent.current = true
+    const done = await decide({ kind: r.kind, id: r.id, step, reason: why })
+    sent.current = false
+    if (done.error) return
+    toast(s.done)
+    onClose()
+  }
   return (
-    <Modal open onClose={onClose} title="Hide this review?">
-      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); onHide(reason, note.trim()) }}>
-        <div className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600"><Stars value={review.rating} size={12} /> <b>{review.author}</b>{review.text && `: “${review.text}”`}</div>
-        <p className="rounded-xl bg-sun-50 p-3 text-sm text-slate-700 ring-1 ring-sun-200">Don&apos;t hide a review only because the rating is low. Honest bad reviews must stay.</p>
-        <div><label className="label" htmlFor="hide-reason">Reason</label><select id="hide-reason" required className="input" value={reason} onChange={(e) => setReason(e.target.value)}><option value="">Select a reason</option>{REVIEW_REASONS.map((x) => <option key={x}>{x}</option>)}</select></div>
-        <div><label className="label" htmlFor="hide-note">Note{needsNote ? '' : ' (optional)'}</label><textarea id="hide-note" rows={2} required={needsNote} className="input" value={note} onChange={(e) => setNote(e.target.value)} /></div>
-        <div className="flex justify-end gap-2"><button type="button" className="btn-ghost" onClick={onClose}>Cancel</button><button className="btn-danger"><EyeOff size={15} /> Hide review</button></div>
+    <Modal open onClose={onClose} title={s.title}>
+      <form className="space-y-4" onSubmit={submit}>
+        <div className="max-h-40 overflow-y-auto break-words rounded-xl bg-slate-50 p-3 text-sm text-slate-600"><Stars value={r.rating} size={12} /> <b>{r.writer}</b>{r.text && `: “${r.text}”`}</div>
+        {hide && <>
+          <p className="rounded-xl bg-sun-50 p-3 text-sm ring-1 ring-sun-200">Never hide a review only because the stars are low. Honest bad reviews must stay.</p>
+          <label className="block"><span className="label">Reason</span><select required className="input" value={reason} onChange={(e) => setReason(e.target.value)}><option value="">Choose a reason</option>{REVIEW_REASONS.map((x) => <option key={x}>{x}</option>)}</select></label>
+        </>}
+        <label className="block"><span className="label">{hide ? `Note${reason === 'Other' ? '' : ' (if you want)'}` : s.why}</span><textarea rows={2} maxLength={400} required={!hide || reason === 'Other'} className="input" value={note} onChange={(e) => setNote(e.target.value)} /></label>
+        {hide && <p className="text-xs text-slate-500">{r.writer} gets a message with the reason and the note.</p>}
+        {error && <p role="alert" className="text-sm text-rose-700">{problemText(error)}</p>}
+        <div className="flex justify-end gap-2"><button type="button" className="btn-ghost" disabled={isLoading} onClick={onClose}>Cancel</button><button disabled={isLoading} className={hide ? 'btn-danger' : 'btn-primary'}>{s.button}</button></div>
       </form>
     </Modal>
   )
 }
+
+function Card({ r, onAsk }) {
+  return (
+    <article data-review={r.id} className="flex flex-col gap-3 p-5 lg:flex-row lg:items-start lg:justify-between lg:gap-8">
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <Stars value={r.rating} size={14} />
+          <b className="break-words text-slate-800">{r.writer}</b>
+          <span className="text-sm text-slate-500">about {r.slug ? <Link to={`/products/${r.slug}`} className="font-semibold text-brand-700 hover:underline">{r.about}</Link> : <b className="text-slate-700">{r.about}</b>}{r.shop && ` from ${r.shop}`}</span>
+          {r.hiddenAt && <span className="chip bg-slate-200 text-slate-600"><EyeOff size={11} /> Hidden</span>}
+        </div>
+        <div className="mt-0.5 text-xs text-slate-500">{r.kind === 'business' ? 'Business review' : 'Customer review'} · {r.number} · {fmtDate(r.createdAt, true)}</div>
+        <p className={`mt-2 whitespace-pre-line break-words text-sm ${r.text ? 'text-slate-700' : 'text-slate-500'}`}>{r.text || 'Stars without words.'}</p>
+        {r.reply && <p className="mt-2 whitespace-pre-line break-words rounded-xl bg-slate-50 p-3 text-sm text-slate-600"><b>Answer:</b> {r.reply}</p>}
+        {r.reports?.map((x) => <p key={x.at + x.by} className="mt-2 break-words rounded-xl bg-rose-50 p-3 text-sm text-rose-800"><Flag size={12} className="mr-1 inline" /><b>{x.by} reported it:</b> {x.reason}</p>)}
+        {r.decisions && <ul className="mt-2 space-y-0.5 text-xs text-slate-500">{r.decisions.map((d) => <li key={d.at} className="break-words"><b>{DID[d.what]}</b> by {d.by}, {fmtDate(d.at, true)}: {d.reason}</li>)}</ul>}
+      </div>
+      <div className="flex shrink-0 flex-wrap gap-2">
+        {r.hiddenAt ? <button className="btn-outline px-3 py-1.5 text-xs" onClick={() => onAsk('show', r)}><Eye size={14} /> Show again</button> : <>
+          {r.reports && <button className="btn-outline px-3 py-1.5 text-xs" onClick={() => onAsk('keep', r)}>Keep</button>}
+          <button className="btn-danger px-3 py-1.5 text-xs" onClick={() => onAsk('hide', r)}><EyeOff size={14} /> Hide</button>
+        </>}
+      </div>
+    </article>
+  )
+}
+
+function Reviews() {
+  const [params, setParams] = useSearchParams()
+  const [asking, setAsking] = useState(null)
+  const show = TABS.some(([x]) => x === params.get('show')) ? params.get('show') : 'reported'
+  const kind = ['customer', 'business'].includes(params.get('kind')) ? params.get('kind') : ''
+  const stars = /^[1-5]$/.test(params.get('stars') ?? '') ? params.get('stars') : ''
+  const q = params.get('q') ?? ''
+  const page = Math.max(1, Number(params.get('page')) || 1)
+  const { data, currentData, error, refetch } = useAllReviewsQuery({ ...(show !== 'all' && { state: show }), ...(kind && { kind }), ...(stars && { stars }), ...(q && { q }), page, size: 20 }, { ...NEWS, pollingInterval: 60_000 })
+  /** A new choice starts at the first page. */
+  const choose = (patch) => setParams(Object.entries({ show, kind, stars, q, ...patch }).filter(([k, v]) => v && !(k === 'show' && v === 'reported')))
+  if (!data) return error ? <EmptyState emoji="🌧️" title="We can’t show this now" text={problemText(error)} action={<button className="btn-primary" onClick={refetch}>Try again</button>} /> : <Wait />
+  return (
+    <div className="space-y-5">
+      <h1 className="text-2xl font-extrabold">Reviews</h1>
+      <Tabs label="Show reviews" tabs={TABS} value={show} counts={data.counts} onChange={(x) => choose({ show: x })} />
+      <div className="flex flex-wrap gap-3">
+        <form key={q} onSubmit={(e) => { e.preventDefault(); choose({ q: new FormData(e.target).get('q').trim() }) }} className="flex w-full max-w-md gap-2"><input name="q" defaultValue={q} maxLength={100} className="input" aria-label="Search reviews" placeholder="Name, product, order or words" /><button className="btn-outline" aria-label="Search"><Search size={16} /></button></form>
+        <select className="input w-auto" aria-label="Who wrote it" value={kind} onChange={(e) => choose({ kind: e.target.value })}><option value="">Customers and businesses</option><option value="customer">Customers</option><option value="business">Businesses</option></select>
+        <select className="input w-auto" aria-label="Stars" value={stars} onChange={(e) => choose({ stars: e.target.value })}><option value="">All stars</option>{[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n} star{n > 1 && 's'}</option>)}</select>
+      </div>
+      {data.items.length ? <div className={`card divide-y divide-slate-100 ${currentData ? '' : 'opacity-60'}`} aria-busy={!currentData}>{data.items.map((r) => <Card key={r.id} r={r} onAsk={(step, review) => setAsking({ step, review })} />)}</div>
+        : <EmptyState emoji="⭐" title={q || kind || stars ? 'Nothing found' : show === 'reported' ? 'No reported reviews' : 'No reviews here'} />}
+      <Pages list={data} />
+      {asking && <Decide {...asking} onClose={() => setAsking(null)} />}
+    </div>
+  )
+}
+export const AdminReviews = () => <StaffGate role="admin" path="/admin/reviews"><Reviews /></StaffGate>

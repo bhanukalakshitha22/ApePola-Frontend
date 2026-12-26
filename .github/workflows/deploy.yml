@@ -1,0 +1,54 @@
+# Every push and pull request is built. A push to main then goes to the Azure server.
+# Deploy the backend first. The website shows the shops and products that the backend gives.
+# The settings are the same as in the backend. See deploy/README.md there.
+name: Build and deploy
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  build:
+    if: vars.DEPLOY_HOST != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency: { group: "deploy-${{ github.ref }}", cancel-in-progress: false }
+    permissions: { contents: read, packages: write }
+    env:
+      SERVER: ${{ vars.DEPLOY_USER }}@${{ vars.DEPLOY_HOST }}
+      SITE: https://${{ vars.SITE_HOST || vars.DEPLOY_HOST }}
+      API: https://${{ vars.API_HOST || vars.SITE_HOST || vars.DEPLOY_HOST }}/api
+      IMAGE: ghcr.io/bhanukalakshitha22/apepola-frontend
+      GH_TOKEN: ${{ github.token }}
+      LIVE: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the image
+        run: >
+          docker build --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          --build-arg "NEXT_PUBLIC_API_URL=$API" --build-arg "NEXT_PUBLIC_SITE_URL=$SITE"
+          --build-arg "GOOGLE_SITE_VERIFICATION=${{ vars.GOOGLE_SITE_VERIFICATION }}"
+          -t "$IMAGE:latest" -t "$IMAGE:$GITHUB_SHA" .
+      - name: Save the image
+        if: env.LIVE == 'true'
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push --all-tags "$IMAGE"
+      - name: Prepare the connection to the server
+        if: env.LIVE == 'true'
+        env: { KEY: "${{ secrets.DEPLOY_SSH_KEY }}", KNOWN: "${{ vars.DEPLOY_KNOWN_HOSTS }}" }
+        run: |
+          install -d -m 700 ~/.ssh
+          (umask 077; printf '%s\n' "$KEY" > ~/.ssh/id_ed25519)
+          printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
+      - name: Start the new version
+        if: env.LIVE == 'true'
+        run: |
+          echo "$GH_TOKEN" | ssh "$SERVER" "docker login ghcr.io -u $GITHUB_ACTOR --password-stdin"
+          ssh "$SERVER" bash -s <<'REMOTE'
+          set -euo pipefail
+          trap 'docker logout ghcr.io >/dev/null' EXIT
+          cd /opt/apepola
+          docker compose pull -q web </dev/null
+          docker compose up -d --wait --no-deps web </dev/null
+          REMOTE

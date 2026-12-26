@@ -1,4 +1,4 @@
-import { AdminCommissions } from '@/views/admin/Admin'
+import { AdminCommissions } from '@/views/admin/Commissions'
 
 export default function Page() {
   return <AdminCommissions />

@@ -1,4 +1,6 @@
 import { LocationsIndex } from '@/views/LocationLanding'
+import { connection } from 'next/server'
+import { getSite } from '@/lib/api'
 import { pageMeta, langOf } from '@/lib/meta'
 
 const titles = { en: 'Shop Local Products by District in Sri Lanka | ApePola', si: 'දිස්ත්‍රික්කය අනුව දේශීය නිෂ්පාදන | අපේ පොළ', ta: 'மாவட்ட வாரியாக உள்ளூர் பொருட்கள் | ApePola' }
@@ -11,5 +13,6 @@ export async function generateMetadata({ params }) {
 
 export default async function Page({ params }) {
   const lang = await langOf(params)
-  return <LocationsIndex lang={lang} />
+  await connection() // the backend is not needed while the website is being built
+  return <LocationsIndex lang={lang} site={await getSite()} />
 }

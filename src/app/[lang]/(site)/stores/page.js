@@ -1,4 +1,5 @@
-import { Stores } from '@/views/Stores'
+import Stores from '@/views/Stores'
+import { getSite, getStores } from '@/lib/api'
 import { pageMeta, langOf } from '@/lib/meta'
 
 const titles = {"en": "Local Entrepreneurs & Stores in Sri Lanka | ApePola", "si": "දේශීය ව්‍යවසායකයින් සහ වෙළඳසැල් | අපේ පොළ", "ta": "உள்ளூர் தொழில்முனைவோர் & கடைகள் | ApePola"}
@@ -9,6 +10,11 @@ export async function generateMetadata({ params }) {
   return pageMeta({ lang, path: '/stores', title: titles[lang], description: descriptions[lang], absoluteTitle: true })
 }
 
-export default function Page() {
-  return <Stores />
+/** The filters are in the address, so a filtered list can be shared and the back button works. */
+export default async function Page({ searchParams }) {
+  const { q, province, district, verified, page } = await searchParams
+  const site = await getSite()
+  const [found, number] = [site.districtBySlug(district), Math.max(1, Number.parseInt(page) || 1)]
+  const list = await getStores({ q: q?.slice(0, 100), provinceId: Number(province) || null, districtId: found?.id, badge: verified && 'business', page: number, size: 24 })
+  return <Stores list={list} />
 }

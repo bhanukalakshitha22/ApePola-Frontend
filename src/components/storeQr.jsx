@@ -8,7 +8,7 @@ import { SITE_URL } from '@/lib/i18n-routing'
 import { Modal } from '@/components/ui'
 
 /** Permanent address behind the code. It redirects to the shop (see app/q/[id]). */
-export const qrLink = (seller) => `${SITE_URL}/q/${seller.id}`
+export const qrLink = (seller) => `${SITE_URL}/q/${seller.qrCode ?? seller.id}`
 export const storeLink = (seller) => `${SITE_URL}/stores/${seller.slug}`
 
 const QUIET = 4 // empty border that scanners need, in squares
@@ -76,7 +76,7 @@ async function posterCanvas(seller) {
   const logo = await loadImage('/logo.svg')
   ctx.drawImage(logo, (W - 850) / 2, 130, 850, (850 * 113) / 549)
   text(seller.name, 500, 120, '#14532d', 800)
-  text(`${seller.town}, ${seller.district}`, 590, 56, '#475569', 500)
+  text(seller.place, 590, 56, '#475569', 500)
   ctx.fillStyle = '#facc15'
   ctx.beginPath()
   ctx.roundRect(W / 2 - 620, 680, 1240, 1240, 60)

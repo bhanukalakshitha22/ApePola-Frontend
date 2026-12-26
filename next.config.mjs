@@ -4,6 +4,7 @@ const aliases = { rathnapura: 'ratnapura', rathnapure: 'ratnapura', kegalla: 'ke
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   poweredByHeader: false,
+  ...(process.env.STANDALONE && { output: 'standalone' }), // a small copy for the Docker image
   async redirects() {
     const out = []
     for (const [from, to] of Object.entries(aliases)) {

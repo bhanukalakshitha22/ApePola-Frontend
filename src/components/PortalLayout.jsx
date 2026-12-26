@@ -2,9 +2,10 @@
 import { useState, useEffect } from 'react'
 import { Link, NavLink, useLocation } from '@/lib/router'
 import { Menu, Bell, ArrowLeft, Search, X } from 'lucide-react'
+import SampleNote from '@/components/SampleNote'
 import { Logo, Toasts } from '@/components/ui'
 
-export default function PortalLayout({ title, accent = 'Entrepreneur portal', nav, user, notifications = [], children }) {
+export default function PortalLayout({ title, accent = 'Entrepreneur portal', nav, user, notifications = [], sample = false, children }) {
   const [open, setOpen] = useState(false)
   const [bell, setBell] = useState(false)
   const { pathname } = useLocation()
@@ -53,11 +54,11 @@ export default function PortalLayout({ title, accent = 'Entrepreneur portal', na
         <header className="sticky top-0 z-30 flex h-16 items-center gap-4 border-b border-slate-200 bg-white/90 px-4 backdrop-blur sm:px-6">
           <button className="btn-ghost p-2 lg:hidden" onClick={() => setOpen(true)}><Menu size={20} /></button>
           <h1 className="text-lg font-bold text-slate-800">{title}</h1>
-          <div className="relative ml-auto hidden max-w-xs flex-1 md:block">
+          {sample && <div className="relative ml-auto hidden max-w-xs flex-1 md:block">
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input className="input rounded-full bg-slate-50 py-2 pl-9" placeholder="Search orders, products…" />
-          </div>
-          <div className="relative" onMouseLeave={() => setBell(false)}>
+          </div>}
+          <div className={`relative ${sample ? '' : 'ml-auto'}`} onMouseLeave={() => setBell(false)}>
             <button aria-label="Notifications" onClick={() => setBell((b) => !b)} className="relative rounded-xl p-2 text-slate-500 hover:bg-slate-100">
               <Bell size={20} />
               {notifications.length > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-500" />}
@@ -66,6 +67,7 @@ export default function PortalLayout({ title, accent = 'Entrepreneur portal', na
               <div className="absolute right-0 top-full z-50 pt-2">
                 <div className="card max-h-[75vh] w-80 overflow-y-auto p-2">
                   <div className="px-3 py-2 text-sm font-bold">Notifications</div>
+                  {!notifications.length && <p className="px-3 pb-3 text-sm text-slate-500">Nothing new.</p>}
                   {notifications.map((n, i) => {
                     const Row = n.to ? Link : 'div'
                     return (
@@ -85,12 +87,12 @@ export default function PortalLayout({ title, accent = 'Entrepreneur portal', na
               </div>
             )}
           </div>
-          <div className="flex items-center gap-2">
+          {user && <div className="flex items-center gap-2">
             <span className="grid h-9 w-9 place-items-center rounded-full bg-gradient-to-br from-sun-300 to-sun-500 text-sm font-bold text-brand-950">{user.initials}</span>
             <div className="hidden text-sm leading-tight sm:block"><div className="font-semibold text-slate-800">{user.name}</div><div className="text-xs text-slate-500">{user.role}</div></div>
-          </div>
+          </div>}
         </header>
-        <main className="p-4 sm:p-6 lg:p-8">{children}</main>
+        <main className="p-4 sm:p-6 lg:p-8">{sample && <SampleNote className="mb-6" />}{children}</main>
       </div>
       <Toasts />
     </div>

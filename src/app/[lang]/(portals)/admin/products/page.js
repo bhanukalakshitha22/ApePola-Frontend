@@ -1,5 +1,6 @@
-import { AdminProducts } from '@/views/admin/Admin'
+import { Suspense } from 'react'
+import { AdminProductChecks } from '@/views/admin/ProductChecks'
 
 export default function Page() {
-  return <AdminProducts />
+  return <Suspense><AdminProductChecks /></Suspense>
 }

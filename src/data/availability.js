@@ -27,11 +27,6 @@ const MONTHS = {
 export const dayNames = (lang = 'en') => DAYS[lang]
 export const monthNames = (lang = 'en') => MONTHS[lang]
 
-// Dates are Sri Lankan calendar days ('2026-12-28'), whatever the visitor's time zone is.
-const HOUR = 3600000
-const colomboDay = (date) => new Date(date.getTime() + 5.5 * HOUR).toISOString().slice(0, 10)
-const addDays = (day, n) => new Date(Date.parse(day) + n * 24 * HOUR).toISOString().slice(0, 10)
-const weekday = (day) => new Date(day).getUTCDay()
 export const dayText = (day, lang = 'en') => {
   const d = new Date(day)
   const [name, month] = [DAYS[lang][d.getUTCDay()], MONTHS[lang][d.getUTCMonth()]]
@@ -40,23 +35,6 @@ export const dayText = (day, lang = 'en') => {
 
 /** Kinds where the stock number is a real limit (for weekly: the quantity of one harvest). */
 export const isLimited = (p) => ['in-stock', 'weekly', 'season'].includes(p.type)
-const inSeason = ([from, to], month) => (from <= to ? month >= from && month <= to : month >= from || month <= to)
-
-/**
- * { canOrder, soldOut, offSeason, ready }. `ready` is the first day it can leave the seller, or null when that is today.
- * Leave `now` out before the visitor's clock is known: only the fixed facts are returned.
- */
-export function availabilityOf(p, now) {
-  const soldOut = isLimited(p) && p.stock <= 0
-  if (!now) return { canOrder: !soldOut, soldOut, offSeason: false, ready: null }
-  const today = colomboDay(now)
-  const offSeason = p.type === 'season' && !inSeason(p.season, +today.slice(5, 7))
-  let ready = addDays(today, +p.prepDays || 0)
-  // An order must arrive before the harvest day, so today's harvest never counts.
-  if (p.type === 'weekly') { ready = addDays(today, 1); while (!p.harvestDays.includes(weekday(ready))) ready = addDays(ready, 1) }
-  if (p.type === 'notice') ready = colomboDay(new Date(now.getTime() + p.noticeHours * HOUR))
-  return { canOrder: !soldOut && !offSeason, soldOut, offSeason, ready: soldOut || offSeason || ready === today ? null : ready }
-}
 
 const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, k) => values[k])
 /** One sentence with the seller's rule, e.g. "Harvested every Monday". Empty for ready stock. */
@@ -72,7 +50,6 @@ export function availabilityText(p, t, lang = 'en') {
   }
 }
 export const readyText = (day, t, lang) => fill(t('avReady'), { date: dayText(day, lang) })
-export const offSeasonText = (p, t, lang) => fill(t('avOff'), { month: MONTHS[lang][p.season[0] - 1] })
 
 /** First mistake in the seller's form, or null. */
 export function availabilityProblem(f) {

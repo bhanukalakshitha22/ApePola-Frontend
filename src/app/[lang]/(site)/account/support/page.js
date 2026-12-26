@@ -1,5 +1,6 @@
-import { Support } from '@/views/Account'
+import { Suspense } from 'react'
+import { Tickets } from '@/views/Support'
 
 export default function Page() {
-  return <Support />
+  return <Suspense><Tickets home="/account/support" /></Suspense>
 }

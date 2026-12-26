@@ -1,11 +1,6 @@
 // Page titles, descriptions and landing-page copy in English, Sinhala and Tamil.
-// Written to match how people actually search ("vegetables in Ratnapura", "රත්නපුර එළවළු").
-import { availabilityOf } from '@/data/availability'
-import {
-  sellerById, categoryById, districtName, topicName, topicShort, productsInDistrict, sellersInDistrict, effectivePrice,
-  categoryName, subName, townName, sellerTypeName, productName, productDescription, hasTranslation, sellerStory,
-} from '@/data/catalog'
-import { defaultDeliveryConfigs, courierPartners, zoneBetween } from '@/data/delivery'
+// The facts come from the backend, through the pages. Written to match how people actually search ("vegetables in Ratnapura", "රත්නපුර එළවළු").
+import { has, pick } from './site'
 import { absoluteUrl } from './i18n-routing'
 
 export const BRAND = 'ApePola'
@@ -38,51 +33,26 @@ const flavour = {
   wellness: { adj: { en: 'Natural', si: 'ස්වභාවික', ta: 'இயற்கை' }, makers: { en: 'producers', si: 'නිෂ්පාදකයින්', ta: 'உற்பத்தியாளர்கள்' } },
 }
 
+const general = { adj: { en: 'Local', si: 'දේශීය', ta: 'உள்ளூர்' }, makers: { en: 'sellers', si: 'විකුණුම්කරුවන්', ta: 'விற்பனையாளர்கள்' } }
+
 /** Other spellings people search for — mentioned once in the copy so Google connects them. */
-const spellings = { Ratnapura: 'Rathnapura', Kegalle: 'Kegalla', Matale: 'Mathale', 'Nuwara Eliya': 'Nuwaraeliya' }
+const spellings = { ratnapura: 'Rathnapura', kegalle: 'Kegalla', matale: 'Mathale', 'nuwara-eliya': 'Nuwaraeliya' }
 
 const list = (xs, lang) => {
   const and = { en: 'and', si: 'සහ', ta: 'மற்றும்' }[lang]
   return xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ${and} ${xs.at(-1)}`
 }
 
-/** Everything a district/topic landing page needs, computed from the catalogue + seller delivery settings. */
-export function locationFacts(district, topic) {
-  const items = productsInDistrict(district).filter((p) => (topic ? topic.match(p) : true))
-  const sellerIds = [...new Set(items.map((p) => p.sellerId))]
-  const sellers = sellerIds.map(sellerById)
-  const towns = [...new Set(sellers.map((s) => s.town))]
-  const pickups = sellers.flatMap((s) => {
-    const cfg = defaultDeliveryConfigs[s.id]
-    return cfg?.selfPickup ? cfg.pickupLocations.filter((l) => l.district === district).map((l) => ({ ...l, seller: s })) : []
-  })
-  const localDelivery = sellers
-    .map((s) => ({ seller: s, area: defaultDeliveryConfigs[s.id]?.sellerDelivery?.enabled && defaultDeliveryConfigs[s.id].sellerDelivery.areas.find((a) => a.district === district) }))
-    .filter((x) => x.area)
-  const couriers = [...new Set(sellers.flatMap((s) => (defaultDeliveryConfigs[s.id]?.courier?.enabled ? defaultDeliveryConfigs[s.id].courier.partners : [])))]
-    .map((id) => courierPartners.find((c) => c.id === id))
-  const prices = items.map(effectivePrice)
-  const rating = items.length ? items.reduce((a, p) => a + p.rating, 0) / items.length : 0
-  return {
-    items, sellers, towns, pickups, localDelivery, couriers,
-    minFee: localDelivery.length ? Math.min(...localDelivery.map((x) => x.area.fee)) : null,
-    minPrice: prices.length ? Math.min(...prices) : 0,
-    maxPrice: prices.length ? Math.max(...prices) : 0,
-    rating: Math.round(rating * 10) / 10,
-    reviews: items.reduce((a, p) => a + p.reviews, 0),
-    allSellers: sellersInDistrict(district),
-  }
-}
-
-export function landingCopy(district, topic, lang = 'en') {
-  const f = locationFacts(district, topic)
-  const fl = flavour[topic.categoryId] ?? flavour.handicrafts
-  const D = districtName(district, lang)
-  const T = topicName(topic, lang)
-  const short = topicShort(topic, lang)
+/** `f` has everything about one topic in one district. See lib/landing.js. */
+export function landingCopy(f, lang = 'en') {
+  const { site, district: d, topic } = f
+  const fl = flavour[topic.parent ?? topic.slug] ?? general
+  const [D, district] = [pick(d.name, lang), pick(d.name)]
+  const T = pick(topic.name, lang)
+  const short = site.categoryShort(topic.slug, lang)
   const n = f.sellers.length
-  const towns = list(f.towns, lang)
-  const alt = spellings[district]
+  const towns = list(f.towns.map((id) => site.townName(id, lang)), lang) || D
+  const alt = spellings[d.slug]
 
   if (lang === 'si') {
     const h1 = `${D} ප්‍රදේශයේ ${fl.adj.si} ${T}`
@@ -106,16 +76,16 @@ export function landingCopy(district, topic, lang = 'en') {
     h1: `${fl.adj.en} ${T} in ${district}`,
     title: `${fl.adj.en} ${T} in ${district} – Buy Direct from Local ${cap(fl.makers.en)} | ${BRAND}`,
     description: `Buy ${short} in ${district}${alt ? ` (${alt})` : ''} directly from ${n > 1 ? `${n} ` : ''}verified local ${fl.makers.en} on ApePola.${f.localDelivery.length ? ` Delivery across ${district} from Rs. ${f.minFee}.` : ''}${f.pickups.length ? ' Free self-pickup available.' : ''}`,
-    intro: `Order ${short} straight from ${fl.makers.en} in ${towns}${alt ? `, ${district} district (often spelled ${alt})` : `, ${district} district`}. You pay ${BRAND} securely, and ${BRAND} pays the seller.${f.localDelivery.length ? ` Sellers deliver within ${district} themselves, usually ${f.localDelivery[0].area.eta.toLowerCase()}.` : ''}`,
+    intro: `Order ${short} straight from ${fl.makers.en} in ${towns}${alt ? `, ${district} district (often spelled ${alt})` : `, ${district} district`}. You pay ${BRAND} securely, and ${BRAND} pays the seller.${f.localDelivery.length ? ` Sellers deliver within ${district} themselves, usually ${f.localDelivery[0].time.toLowerCase()}.` : ''}`,
   }
 }
 
-export function districtCopy(district, lang = 'en') {
-  const D = districtName(district, lang)
-  const towns = list([...new Set(sellersInDistrict(district).map((s) => s.town))], lang)
+export function districtCopy({ site, district: d, towns: townIds }, lang = 'en') {
+  const [D, district] = [pick(d.name, lang), pick(d.name)]
+  const towns = list(townIds.map((id) => site.townName(id, lang)), lang) || D
   if (lang === 'si') return { h1: `${D} දේශීය නිෂ්පාදන`, title: `${D} දේශීය නිෂ්පාදන – එළවළු, අත්කම්, ආහාර | ${BRAND_SI}`, description: `${D} දිස්ත්‍රික්කයේ ගොවීන් සහ ශිල්පීන්ගෙන් සෘජුවම මිලදී ගන්න — ${towns}.`, intro: `${towns} ප්‍රදේශවල දේශීය ව්‍යාපාර ${BRAND_SI} හි.` }
   if (lang === 'ta') return { h1: `${D} உள்ளூர் பொருட்கள்`, title: `${D} உள்ளூர் பொருட்கள் – காய்கறிகள், கைவினை, உணவு | ${BRAND}`, description: `${D} மாவட்டத்தின் விவசாயிகள் மற்றும் கைவினைஞர்களிடமிருந்து நேரடியாக வாங்குங்கள் — ${towns}.`, intro: `${towns} பகுதிகளின் உள்ளூர் வணிகங்கள் ${BRAND} இல்.` }
-  const alt = spellings[district]
+  const alt = spellings[d.slug]
   return {
     h1: `Local products in ${district}`,
     title: `Local Products in ${district} – Vegetables, Handicrafts & Homemade Food | ${BRAND}`,
@@ -125,12 +95,12 @@ export function districtCopy(district, lang = 'en') {
 }
 
 /** FAQ shown on the page and published as FAQPage structured data. */
-export function landingFaq(district, topic, lang = 'en') {
-  const f = locationFacts(district, topic)
-  const D = districtName(district, lang)
-  const short = topicShort(topic, lang)
-  const deliverers = f.localDelivery.map((x) => x.seller.name)
-  const pickupTowns = list([...new Set(f.pickups.map((p) => p.town))], lang)
+export function landingFaq(f, lang = 'en') {
+  const { site } = f
+  const [D, district] = [pick(f.district.name, lang), pick(f.district.name)]
+  const short = site.categoryShort(f.topic.slug, lang)
+  const deliverers = f.localDelivery.map((x) => x.store.name)
+  const pickupTowns = list([...new Set(f.pickups.map((p) => p.store.name))], lang)
   const courierNames = list(f.couriers.map((c) => c.name), lang)
   if (lang === 'si') {
     return [
@@ -149,7 +119,7 @@ export function landingFaq(district, topic, lang = 'en') {
     ]
   }
   return [
-    [`Can I get ${short} delivered in ${district}?`, deliverers.length ? `Yes. ${list(deliverers, 'en')} deliver${deliverers.length === 1 ? 's' : ''} within ${district} from Rs. ${f.minFee}, usually ${f.localDelivery[0].area.eta.toLowerCase()}.${courierNames ? ` Orders outside ${district} go by courier (${courierNames}).` : ''}` : courierNames ? `Yes, by courier (${courierNames}).` : `These sellers currently offer self-pickup only.`],
+    [`Can I get ${short} delivered in ${district}?`, deliverers.length ? `Yes. ${list(deliverers, 'en')} deliver${deliverers.length === 1 ? 's' : ''} within ${district} from Rs. ${f.minFee}, usually ${f.localDelivery[0].time.toLowerCase()}.${courierNames ? ` Orders outside ${district} go by courier (${courierNames}).` : ''}` : courierNames ? `Yes, by courier (${courierNames}).` : `These sellers currently offer self-pickup only.`],
     ['Can I collect my order myself?', f.pickups.length ? `Yes — self-pickup is free from ${pickupTowns}. You get a 4-digit pickup code to show the seller.` : 'Not for these sellers; choose delivery at checkout.'],
     ['How can I pay?', 'By card, LankaQR or bank transfer (upload your slip). You pay when you order.'],
     [`Are the ${district} sellers verified?`, 'Our team checks each entrepreneur’s NIC. Sellers with a “Verified business” badge have also had their business registration checked.'],
@@ -157,59 +127,58 @@ export function landingFaq(district, topic, lang = 'en') {
 }
 
 const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1)
-const rs = (n) => n.toLocaleString('en-LK')
 
 // ---------- Product & store pages ----------
 /** Title + description for /products/<slug>. Product names stay as the seller wrote them;
  *  the Sinhala/Tamil versions add the local word for the item, town and district so local-language searches match. */
-export function productCopy(product, lang = 'en') {
-  const s = sellerById(product.sellerId)
-  const price = `${rs(effectivePrice(product))} / ${product.unit}`
-  const sub = subName(product.sub, lang)
-  const town = townName(s.town, lang)
-  const D = districtName(s.district, lang)
+export function productCopy(product, site, lang = 'en') {
+  const { store } = product
+  const price = `${Number(product.fromPrice).toLocaleString('en-LK')} / ${product.unit}`
+  const sub = site.categoryName(product.subcategory, lang)
+  const place = site.placeOf(store, lang)
+  const own = has(product.description, lang) ? `${product.description[lang]} ` : ''
   // With the seller's own translation: "අතින් වියූ පන් කූඩය – …"; without it: "Handwoven Reed Basket (කූඩ) – …"
-  const name = hasTranslation(product, lang) ? productName(product, lang) : `${product.name} (${sub})`
-  const own = hasTranslation(product, lang) && product.i18n?.[lang]?.description ? `${productDescription(product, lang)} ` : ''
+  const name = has(product.name, lang) ? product.name[lang] : `${pick(product.name, lang)} (${sub})`
+  const { average, count } = product.rating
   if (lang === 'si') {
     return {
-      title: `${name} – ${s.name}, ${town}, ${D} | ${BRAND_SI}`,
-      description: `${own}${town}, ${D} හි ${s.name} වෙතින් ${sub} මාර්ගගතව මිලදී ගන්න. මිල රු. ${price}. ⭐ ${product.rating} (සමාලෝචන ${product.reviews}). විකුණුම්කරුගේ බෙදාහැරීම, කුරියර් හෝ නොමිලේ ලබාගැනීම.`,
+      title: `${name} – ${store.name}, ${place} | ${BRAND_SI}`,
+      description: `${own}${place} හි ${store.name} වෙතින් ${sub} මාර්ගගතව මිලදී ගන්න. මිල රු. ${price}.${count ? ` ⭐ ${average} (සමාලෝචන ${count}).` : ''}`,
     }
   }
   if (lang === 'ta') {
     return {
-      title: `${name} – ${s.name}, ${town}, ${D} | ${BRAND}`,
-      description: `${own}${D} மாவட்டம், ${town} இலுள்ள ${s.name} இடமிருந்து ${sub} ஆன்லைனில் வாங்குங்கள். விலை ரூ. ${price}. ⭐ ${product.rating} (${product.reviews} மதிப்புரைகள்). விற்பனையாளர் டெலிவரி, கூரியர் அல்லது இலவச நேரடி பெறுதல்.`,
+      title: `${name} – ${store.name}, ${place} | ${BRAND}`,
+      description: `${own}${place} இலுள்ள ${store.name} இடமிருந்து ${sub} ஆன்லைனில் வாங்குங்கள். விலை ரூ. ${price}.${count ? ` ⭐ ${average} (${count} மதிப்புரைகள்).` : ''}`,
     }
   }
   return {
-    title: `${product.name} – ${s.name}, ${s.town} (${s.district}) | ${BRAND}`,
-    description: `${product.description} Rs. ${price}. From ${s.name} in ${s.town}, ${s.district}. Seller delivery, courier or free self-pickup.`,
+    title: `${name} – ${store.name}, ${place} | ${BRAND}`,
+    description: `${own}Rs. ${price}. From ${store.name} in ${place}, Sri Lanka.${count ? ` Rated ${average}/5 by ${count} customer${count === 1 ? '' : 's'}.` : ''}`,
   }
 }
 
-/** Title + description for /stores/<slug>. */
-export function storeCopy(seller, lang = 'en') {
-  const town = townName(seller.town, lang)
-  const D = districtName(seller.district, lang)
-  const type = sellerTypeName(seller.type, lang)
-  const cats = seller.categories.map((c) => categoryName(c, lang)).join(', ')
+/** Title + description for /stores/<slug>. `categories` are the slugs of what the shop sells. */
+export function storeCopy(store, categories, site, lang = 'en') {
+  const place = site.placeOf(store, lang)
+  const cats = categories.map((c) => site.categoryName(c, lang)).join(', ')
+  const story = has(store.description, lang) ? `${store.description[lang]} ` : ''
+  const { average, count } = store.rating
   if (lang === 'si') {
     return {
-      title: `${seller.name} – ${town}, ${D} ${type} | ${BRAND_SI}`,
-      description: `${seller.i18n?.si?.story ? `${sellerStory(seller, 'si')} ` : ''}${seller.name} (${type}, ${town}, ${D}) වෙතින් ${cats} මාර්ගගතව මිලදී ගන්න. ⭐ ${seller.rating} (පාරිභෝගිකයින් ${seller.reviews}). තහවුරු කළ විකුණුම්කරු.`,
+      title: `${store.name} – ${place} දේශීය වෙළඳසැල | ${BRAND_SI}`,
+      description: `${story}${store.name} (${place}) වෙතින් ${cats} මාර්ගගතව මිලදී ගන්න.${count ? ` ⭐ ${average} (සමාලෝචන ${count}).` : ''}`,
     }
   }
   if (lang === 'ta') {
     return {
-      title: `${seller.name} – ${town}, ${D} ${type} | ${BRAND}`,
-      description: `${seller.i18n?.ta?.story ? `${sellerStory(seller, 'ta')} ` : ''}${D} மாவட்டம், ${town} இலுள்ள ${type} ${seller.name} இடமிருந்து ${cats} ஆன்லைனில் வாங்குங்கள். ⭐ ${seller.rating} (${seller.reviews} வாடிக்கையாளர்கள்). சரிபார்க்கப்பட்ட விற்பனையாளர்.`,
+      title: `${store.name} – ${place} உள்ளூர் கடை | ${BRAND}`,
+      description: `${story}${place} இலுள்ள ${store.name} இடமிருந்து ${cats} ஆன்லைனில் வாங்குங்கள்.${count ? ` ⭐ ${average} (${count} மதிப்புரைகள்).` : ''}`,
     }
   }
   return {
-    title: `${seller.name} – ${seller.type} in ${seller.town}, ${seller.district} | ${BRAND}`,
-    description: `${seller.story} Shop online from ${seller.name}, ${seller.town} — rated ${seller.rating}/5 by ${seller.reviews} customers.`,
+    title: `${store.name} – Local Shop in ${place} | ${BRAND}`,
+    description: `${story}Shop online from ${store.name}, ${place}${cats ? `: ${cats}` : ''}.${count ? ` Rated ${average}/5 by ${count} customer${count === 1 ? '' : 's'}.` : ''}`,
   }
 }
 
@@ -221,49 +190,52 @@ export const crumbLabels = {
 }
 
 // ---------- Structured data (schema.org JSON-LD) ----------
-export function productJsonLd(product, lang = 'en') {
-  const seller = sellerById(product.sellerId)
-  const cat = categoryById(product.category)
+// Google refuses a rating without reviews, so it is left out until the first review.
+const ratingJsonLd = ({ average, count }) => count > 0 && { aggregateRating: { '@type': 'AggregateRating', ratingValue: average, reviewCount: count } }
+
+export function productJsonLd(product, site, lang = 'en') {
+  const { store, availability } = product
   const url = absoluteUrl(`/products/${product.slug}`, lang)
+  const seller = { '@type': 'Organization', name: store.name, url: absoluteUrl(`/stores/${store.slug}`, lang) }
   return {
     '@context': 'https://schema.org',
     '@type': 'Product',
-    name: productName(product, lang),
-    description: productDescription(product, lang),
+    name: pick(product.name, lang),
+    description: pick(product.description, lang),
     inLanguage: `${lang}-LK`,
     sku: product.id,
-    category: `${cat.name} > ${product.sub}`,
-    brand: { '@type': 'Brand', name: seller.name },
-    image: [absoluteUrl(`/api/og/${product.slug}`)],
+    category: `${site.categoryName(product.category)} > ${site.categoryName(product.subcategory)}`,
+    brand: { '@type': 'Brand', name: store.name },
+    image: product.images.length ? product.images : [absoluteUrl(`/api/og/${product.slug}`)],
     url,
-    ...(product.reviews > 0 && { aggregateRating: { '@type': 'AggregateRating', ratingValue: product.rating, reviewCount: product.reviews } }),
+    ...ratingJsonLd(product.rating),
     offers: {
       '@type': 'Offer',
       url,
       priceCurrency: 'LKR',
-      price: effectivePrice(product),
-      availability: `https://schema.org/${!availabilityOf(product, new Date()).canOrder ? 'OutOfStock' : ['in-stock', 'season'].includes(product.type) ? 'InStock' : 'PreOrder'}`,
+      price: product.fromPrice,
+      availability: `https://schema.org/${!availability.canOrder ? 'OutOfStock' : ['in-stock', 'season'].includes(availability.type) ? 'InStock' : 'PreOrder'}`,
       itemCondition: 'https://schema.org/NewCondition',
-      seller: { '@type': 'Organization', name: seller.name },
+      seller,
       areaServed: { '@type': 'Country', name: 'Sri Lanka' },
     },
   }
 }
 
-export function storeJsonLd(seller, lang = 'en') {
-  const cfg = defaultDeliveryConfigs[seller.id]
-  const loc = cfg?.pickupLocations?.[0]
+const DAYS = { mon: 'Mo', tue: 'Tu', wed: 'We', thu: 'Th', fri: 'Fr', sat: 'Sa', sun: 'Su' }
+export function storeJsonLd(store, delivery, site, lang = 'en') {
+  const town = site.townName(store.townId)
   return {
     '@context': 'https://schema.org',
     '@type': 'Store',
-    name: seller.name,
-    description: sellerStory(seller, lang),
-    url: absoluteUrl(`/stores/${seller.slug}`, lang),
-    image: absoluteUrl('/icon.svg'),
-    address: { '@type': 'PostalAddress', streetAddress: loc?.address, addressLocality: seller.town, addressRegion: `${seller.district} District`, addressCountry: 'LK' },
-    areaServed: (cfg?.sellerDelivery?.areas ?? []).map((a) => ({ '@type': 'AdministrativeArea', name: `${a.district} District` })),
-    aggregateRating: { '@type': 'AggregateRating', ratingValue: seller.rating, reviewCount: seller.reviews },
-    openingHours: seller.hours,
+    name: store.name,
+    description: pick(store.description, lang),
+    url: absoluteUrl(`/stores/${store.slug}`, lang),
+    image: store.coverUrl ?? store.logoUrl ?? absoluteUrl('/icon.svg'),
+    address: { '@type': 'PostalAddress', streetAddress: store.pickupLocations[0]?.address, addressLocality: town || undefined, addressRegion: `${site.districtName(store.districtId)} District`, addressCountry: 'LK' },
+    areaServed: (delivery?.own.areas ?? []).map((a) => ({ '@type': 'AdministrativeArea', name: `${site.districtName(a.districtId)} District` })),
+    ...ratingJsonLd(store.rating),
+    openingHours: store.openingHours ? Object.entries(store.openingHours).map(([d, [from, to]]) => `${DAYS[d]} ${from}-${to}`) : undefined,
   }
 }
 
@@ -287,7 +259,7 @@ export function itemListJsonLd(items, lang = 'en') {
   return {
     '@context': 'https://schema.org',
     '@type': 'ItemList',
-    itemListElement: items.map((p, i) => ({ '@type': 'ListItem', position: i + 1, url: absoluteUrl(`/products/${p.slug}`, lang), name: productName(p, lang) })),
+    itemListElement: items.map((p, i) => ({ '@type': 'ListItem', position: i + 1, url: absoluteUrl(`/products/${p.slug}`, lang), name: pick(p.name, lang) })),
   }
 }
 

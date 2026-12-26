@@ -1,5 +1,5 @@
-import { AdminDelivery } from '@/views/admin/Admin'
+import { AdminCouriers } from '@/views/admin/Couriers'
 
 export default function Page() {
-  return <AdminDelivery />
+  return <AdminCouriers />
 }

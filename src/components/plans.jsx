@@ -1,10 +1,11 @@
 'use client'
 // Subscription packages and comparison table, shared by the public "Sell" page and the seller portal.
 import { Check, Crown, Minus, X } from 'lucide-react'
-import { B2C, plans, planComparison } from '@/data/b2b'
+import { planComparison, plansWith, RATES as B2C } from '@/lib/plans'
 
-/** `action(plan)` renders the button at the bottom of each card. */
-export function PlanCards({ currentId, action }) {
+/** `action(plan)` renders the button at the bottom of each card. `known` is what the backend says about the plans. */
+export function PlanCards({ currentId, known, action }) {
+  const plans = plansWith(known)
   return (
     <div className="grid gap-5 md:grid-cols-2">
       {plans.map((p) => {
@@ -50,7 +51,8 @@ function Cell({ value }) {
   return value
 }
 
-export function PlanComparison({ currentId }) {
+export function PlanComparison({ currentId, known }) {
+  const plans = plansWith(known)
   return (
     <div className="card relative overflow-x-auto">
       <table className="w-full text-xs sm:text-sm">

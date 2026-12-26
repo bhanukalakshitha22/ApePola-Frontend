@@ -2,12 +2,11 @@
 // Everything Google needs (heading, copy, products, sellers, delivery, FAQ, JSON-LD) is in the first HTML.
 import NextLink from 'next/link'
 import { MapPin, Truck, Store, Bike, BadgeCheck, ChevronRight, Star, HelpCircle } from 'lucide-react'
-import { ProductCard, StoreCard } from '@/components/ui'
-import {
-  districtName, districtSlug, topicBySlug, topicName, topicShort, locationTopicParams, categoryName, productsInDistrict, sellersInDistrict, activeDistricts, categories,
-} from '@/data/catalog'
+import { ProductCard, StoreCard } from '@/components/shop'
 import { localize } from '@/lib/i18n-routing'
-import { landingCopy, districtCopy, landingFaq, locationFacts, breadcrumbJsonLd, faqJsonLd, itemListJsonLd, JsonLd } from '@/lib/seo'
+import { rs } from '@/lib/product'
+import { pick } from '@/lib/site'
+import { landingCopy, districtCopy, landingFaq, breadcrumbJsonLd, faqJsonLd, itemListJsonLd, JsonLd } from '@/lib/seo'
 
 const ui = {
   en: { seller: 'local seller', product: 'product', home: 'Home', districts: 'Districts', products: 'products', sellers: 'local sellers', avg: 'average rating', from: 'from', getIt: 'How to get it in', deliver: 'Seller delivery', courier: 'Courier', pickup: 'Free self-pickup', sellersIn: 'Sellers near you', moreIn: 'More from', elsewhere: 'Elsewhere in Sri Lanka', faq: 'Questions', reviews: 'reviews', shopAll: 'Browse everything', browse: 'What you can buy in' },
@@ -49,18 +48,17 @@ function Hero({ lang, crumbs, h1, intro, stats }) {
   )
 }
 
-export function LocationTopicLanding({ lang, district, topicSlug }) {
+export function LocationTopicLanding({ lang, facts }) {
   const t = ui[lang]
-  const topic = topicBySlug(topicSlug)
-  const facts = locationFacts(district, topic)
-  const copy = landingCopy(district, topic, lang)
-  const faq = landingFaq(district, topic, lang)
-  const dSlug = districtSlug(district)
-  const D = districtName(district, lang)
-  const crumbs = [[t.home, '/'], [D, `/${dSlug}`], [capital(topicName(topic, lang)), `/${dSlug}/${topicSlug}`]]
-  const params = locationTopicParams()
-  const siblings = params.filter((x) => x.district === dSlug && x.topic !== topicSlug)
-  const elsewhere = params.filter((x) => x.topic === topicSlug && x.district !== dSlug)
+  const { site, district, topic } = facts
+  const copy = landingCopy(facts, lang)
+  const faq = landingFaq(facts, lang)
+  const dSlug = district.slug
+  const D = pick(district.name, lang)
+  const short = (slug) => capital(site.categoryShort(slug, lang))
+  const crumbs = [[t.home, '/'], [D, `/${dSlug}`], [capital(pick(topic.name, lang)), `/${dSlug}/${topic.slug}`]]
+  const siblings = site.topicsOf(district.id).filter((x) => x !== topic.slug)
+  const elsewhere = site.activeDistricts().filter((d) => d.id !== district.id && site.productsIn({ districtId: d.id, category: topic.slug }))
 
   return (
     <>
@@ -73,10 +71,10 @@ export function LocationTopicLanding({ lang, district, topicSlug }) {
         h1={copy.h1}
         intro={copy.intro}
         stats={[
-          [<BadgeCheck key="a" size={16} className="text-sun-300" />, `${facts.items.length} ${lang === 'en' && facts.items.length === 1 ? t.product : t.products}`],
+          [<BadgeCheck key="a" size={16} className="text-sun-300" />, `${facts.total} ${lang === 'en' && facts.total === 1 ? t.product : t.products}`],
           [<Store key="b" size={16} className="text-sun-300" />, `${facts.sellers.length} ${lang === 'en' && facts.sellers.length === 1 ? t.seller : t.sellers}`],
-          [<Star key="c" size={16} className="fill-sun-300 text-sun-300" />, `${facts.rating} ${t.avg} · ${facts.reviews} ${t.reviews}`],
-          [<span key="d">🏷️</span>, `Rs. ${facts.minPrice.toLocaleString('en-LK')} – ${facts.maxPrice.toLocaleString('en-LK')}`],
+          ...(facts.reviews ? [[<Star key="c" size={16} className="fill-sun-300 text-sun-300" />, `${facts.rating} ${t.avg} · ${facts.reviews} ${t.reviews}`]] : []),
+          [<span key="d">🏷️</span>, facts.minPrice === facts.maxPrice ? rs(facts.minPrice) : `${rs(facts.minPrice)} – ${facts.maxPrice.toLocaleString('en-LK')}`],
         ]}
       />
 
@@ -91,22 +89,22 @@ export function LocationTopicLanding({ lang, district, topicSlug }) {
             <div className="card p-5">
               <div className="flex items-center gap-2 font-bold text-brand-800"><Bike size={18} /> {t.deliver}</div>
               <ul className="mt-3 space-y-2 text-sm text-slate-600">
-                {facts.localDelivery.length ? facts.localDelivery.map(({ seller, area }) => (
-                  <li key={seller.id}><b className="text-slate-800">{seller.name}</b> — Rs. {area.fee} · {area.eta}</li>
+                {facts.localDelivery.length ? facts.localDelivery.map(({ store, charge, time }) => (
+                  <li key={store.id}><b className="text-slate-800">{store.name}</b> — {rs(charge)} · {time}</li>
                 )) : <li>—</li>}
               </ul>
             </div>
             <div className="card p-5">
               <div className="flex items-center gap-2 font-bold text-brand-800"><Truck size={18} /> {t.courier}</div>
               <ul className="mt-3 space-y-2 text-sm text-slate-600">
-                {facts.couriers.length ? facts.couriers.map((c) => <li key={c.id}><b className="text-slate-800">{c.name}</b> — {c.coverage} · Rs. {c.rates.local}+</li>) : <li>—</li>}
+                {facts.couriers.length ? facts.couriers.map((c) => <li key={c.name}><b className="text-slate-800">{c.name}</b>{c.fromCharge && ` — ${rs(c.fromCharge)}+`}</li>) : <li>—</li>}
               </ul>
             </div>
             <div className="card p-5">
               <div className="flex items-center gap-2 font-bold text-brand-800"><MapPin size={18} /> {t.pickup}</div>
               <ul className="mt-3 space-y-2 text-sm text-slate-600">
                 {facts.pickups.length ? facts.pickups.map((p) => (
-                  <li key={`${p.seller.id}${p.id}`}><b className="text-slate-800">{p.label}, {p.town}</b><br />{p.address} · {p.hours}</li>
+                  <li key={p.id}><b className="text-slate-800">{p.store.name}, {p.name}</b><br />{p.address}</li>
                 )) : <li>—</li>}
               </ul>
             </div>
@@ -116,7 +114,7 @@ export function LocationTopicLanding({ lang, district, topicSlug }) {
         <section className="mt-14">
           <h2 className="text-2xl font-extrabold text-slate-900">{t.sellersIn}</h2>
           <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {facts.sellers.map((s) => <StoreCard key={s.id} seller={s} />)}
+            {facts.sellers.map((s) => <StoreCard key={s.id} store={s} />)}
           </div>
         </section>
 
@@ -137,18 +135,15 @@ export function LocationTopicLanding({ lang, district, topicSlug }) {
               <div className="card p-5">
                 <h2 className="font-bold text-slate-800">{t.moreIn} {D}</h2>
                 <div className="mt-3 flex flex-wrap gap-2">
-                  {siblings.map((x) => <L key={x.topic} lang={lang} to={`/${dSlug}/${x.topic}`} className="chip bg-brand-50 text-brand-700 hover:bg-brand-100">{capital(topicShort(topicBySlug(x.topic), lang))}</L>)}
+                  {siblings.map((x) => <L key={x} lang={lang} to={`/${dSlug}/${x}`} className="chip bg-brand-50 text-brand-700 hover:bg-brand-100">{short(x)}</L>)}
                 </div>
               </div>
             )}
             {elsewhere.length > 0 && (
               <div className="card p-5">
-                <h2 className="font-bold text-slate-800">{capital(topicShort(topic, lang))} — {t.elsewhere}</h2>
+                <h2 className="font-bold text-slate-800">{short(topic.slug)} — {t.elsewhere}</h2>
                 <div className="mt-3 flex flex-wrap gap-2">
-                  {elsewhere.map((x) => {
-                    const d = activeDistricts().find((y) => districtSlug(y) === x.district)
-                    return <L key={x.district} lang={lang} to={`/${x.district}/${topicSlug}`} className="chip bg-sun-100 text-brand-800 hover:bg-sun-200">{districtName(d, lang)}</L>
-                  })}
+                  {elsewhere.map((d) => <L key={d.id} lang={lang} to={`/${d.slug}/${topic.slug}`} className="chip bg-sun-100 text-brand-800 hover:bg-sun-200">{pick(d.name, lang)}</L>)}
                 </div>
               </div>
             )}
@@ -160,54 +155,52 @@ export function LocationTopicLanding({ lang, district, topicSlug }) {
   )
 }
 
-export function DistrictLanding({ lang, district }) {
+export function DistrictLanding({ lang, facts }) {
   const t = ui[lang]
-  const copy = districtCopy(district, lang)
-  const dSlug = districtSlug(district)
-  const D = districtName(district, lang)
-  const items = productsInDistrict(district)
-  const sellers = sellersInDistrict(district)
-  const topics = locationTopicParams().filter((x) => x.district === dSlug)
-  const catTopics = topics.filter((x) => categories.some((c) => c.id === x.topic))
-  const subTopics = topics.filter((x) => !categories.some((c) => c.id === x.topic))
+  const { site, district, products, stores } = facts
+  const copy = districtCopy(facts, lang)
+  const dSlug = district.slug
+  const D = pick(district.name, lang)
+  const items = products.items
+  const topics = site.topicsOf(district.id)
+  const catTopics = topics.filter((x) => !site.category(x).parent)
+  const subTopics = topics.filter((x) => site.category(x).parent)
+  const short = (slug) => capital(site.categoryShort(slug, lang))
   const crumbs = [[t.home, '/'], [t.districts, '/locations'], [D, `/${dSlug}`]]
   return (
     <>
       <JsonLd data={breadcrumbJsonLd(crumbs, lang)} />
       <JsonLd data={itemListJsonLd(items, lang)} />
-      <Hero lang={lang} crumbs={crumbs} h1={copy.h1} intro={copy.intro} stats={[[<BadgeCheck key="a" size={16} className="text-sun-300" />, `${items.length} ${t.products}`], [<Store key="b" size={16} className="text-sun-300" />, `${sellers.length} ${t.sellers}`]]} />
+      <Hero lang={lang} crumbs={crumbs} h1={copy.h1} intro={copy.intro} stats={[[<BadgeCheck key="a" size={16} className="text-sun-300" />, `${products.total} ${t.products}`], [<Store key="b" size={16} className="text-sun-300" />, `${stores.total} ${t.sellers}`]]} />
       <div className="container-x py-10">
         <h2 className="text-2xl font-extrabold text-slate-900">{t.browse} {D}</h2>
         <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {catTopics.map((x) => {
-            const tp = topicBySlug(x.topic)
-            const n = items.filter(tp.match).length
-            return (
-              <L key={x.topic} lang={lang} to={`/${dSlug}/${x.topic}`} className="card flex items-center justify-between p-5 transition hover:-translate-y-0.5 hover:shadow-lg">
-                <span><span className="block font-bold text-slate-800">{categoryName(tp.categoryId, lang)}</span><span className="text-xs text-slate-500">{n} {t.products}</span></span>
-                <ChevronRight className="text-brand-600" />
-              </L>
-            )
-          })}
+          {catTopics.map((x) => (
+            <L key={x} lang={lang} to={`/${dSlug}/${x}`} className="card flex items-center justify-between p-5 transition hover:-translate-y-0.5 hover:shadow-lg">
+              <span><span className="block font-bold text-slate-800">{site.categoryName(x, lang)}</span><span className="text-xs text-slate-500">{site.productsIn({ districtId: district.id, category: x })} {t.products}</span></span>
+              <ChevronRight className="text-brand-600" />
+            </L>
+          ))}
         </div>
         {subTopics.length > 0 && (
           <div className="mt-4 flex flex-wrap gap-2">
-            {subTopics.map((x) => <L key={x.topic} lang={lang} to={`/${dSlug}/${x.topic}`} className="chip bg-brand-50 text-brand-700 hover:bg-brand-100">{capital(topicShort(topicBySlug(x.topic), lang))}</L>)}
+            {subTopics.map((x) => <L key={x} lang={lang} to={`/${dSlug}/${x}`} className="chip bg-brand-50 text-brand-700 hover:bg-brand-100">{short(x)}</L>)}
           </div>
         )}
         <div className="mt-10 grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
           {items.map((p) => <ProductCard key={p.id} product={p} />)}
         </div>
+        {products.total > items.length && <div className="mt-8 text-center"><L lang={lang} to={`/shop?district=${dSlug}`} className="btn-outline px-6">{t.shopAll}</L></div>}
         <h2 className="mt-14 text-2xl font-extrabold text-slate-900">{t.sellersIn}</h2>
         <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {sellers.map((s) => <StoreCard key={s.id} seller={s} />)}
+          {stores.items.map((s) => <StoreCard key={s.id} store={s} />)}
         </div>
       </div>
     </>
   )
 }
 
-export function LocationsIndex({ lang }) {
+export function LocationsIndex({ lang, site }) {
   const t = ui[lang]
   const crumbs = [[t.home, '/'], [t.districts, '/locations']]
   const heading = { en: 'Shop local products by district', si: 'දිස්ත්‍රික්කය අනුව දේශීය නිෂ්පාදන', ta: 'மாவட்ட வாரியாக உள்ளூர் பொருட்கள்' }[lang]
@@ -217,19 +210,15 @@ export function LocationsIndex({ lang }) {
       <JsonLd data={breadcrumbJsonLd(crumbs, lang)} />
       <Hero lang={lang} crumbs={crumbs} h1={heading} intro={intro} stats={[]} />
       <div className="container-x grid gap-5 py-10 sm:grid-cols-2 lg:grid-cols-3">
-        {activeDistricts().map((d) => {
-          const dSlug = districtSlug(d)
-          const topics = locationTopicParams().filter((x) => x.district === dSlug && categories.some((c) => c.id === x.topic))
-          return (
-            <div key={d} className="card p-5">
-              <L lang={lang} to={`/${dSlug}`} className="flex items-center gap-2 text-lg font-bold text-brand-800 hover:underline"><MapPin size={18} /> {districtName(d, lang)}</L>
-              <p className="mt-1 text-xs text-slate-500">{productsInDistrict(d).length} {t.products} · {sellersInDistrict(d).length} {t.sellers}</p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {topics.map((x) => <L key={x.topic} lang={lang} to={`/${dSlug}/${x.topic}`} className="chip bg-brand-50 text-brand-700 hover:bg-brand-100">{categoryName(x.topic, lang)}</L>)}
-              </div>
+        {site.activeDistricts().map((d) => (
+          <div key={d.id} className="card p-5">
+            <L lang={lang} to={`/${d.slug}`} className="flex items-center gap-2 text-lg font-bold text-brand-800 hover:underline"><MapPin size={18} /> {pick(d.name, lang)}</L>
+            <p className="mt-1 text-xs text-slate-500">{site.productsIn({ districtId: d.id })} {t.products}</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {site.topicsOf(d.id).filter((x) => !site.category(x).parent).map((x) => <L key={x} lang={lang} to={`/${d.slug}/${x}`} className="chip bg-brand-50 text-brand-700 hover:bg-brand-100">{site.categoryName(x, lang)}</L>)}
             </div>
-          )
-        })}
+          </div>
+        ))}
       </div>
     </>
   )

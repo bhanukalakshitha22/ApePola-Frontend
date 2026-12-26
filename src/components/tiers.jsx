@@ -2,8 +2,8 @@
 // Tiered (quantity-based) pricing for retail customers, and the quantity box used with it.
 import { useState } from 'react'
 import { Minus, Plus, TrendingDown, Trash2 } from 'lucide-react'
-import { useApp, money } from '@/context/AppContext'
-import { effectivePrice, nextTier, tierRows } from '@/data/catalog'
+import { useApp } from '@/context/AppContext'
+import { rs } from '@/lib/product'
 
 const fill = (text, values) => Object.entries(values).reduce((s, [k, v]) => s.replace(`{${k}}`, v), text)
 
@@ -42,26 +42,23 @@ export function QtyStepper({ value, min, max, onChange, onRemove, small = false 
 }
 
 /** "Add 3 more to pay Rs. 900 each and save 10%" — nothing when the best price is already reached. */
-export function NextTierHint({ product, qty, className = '' }) {
+export function NextTierHint({ more, price, off, className = '' }) {
   const { t } = useApp()
-  const next = nextTier(product, qty)
-  if (!next) return null
   return (
     <div className={`flex items-start gap-1.5 text-xs font-medium text-sun-600 ${className}`}>
       <TrendingDown size={14} className="mt-px shrink-0" />
-      <span>{fill(t('tierNext'), { n: next.min - qty, price: money(next.price), off: next.off })}</span>
+      <span>{fill(t('tierNext'), { n: more, price: rs(price), off })}</span>
     </div>
   )
 }
 
-/** Product page: every price level, with the one for the chosen quantity highlighted. Click a row to pick it. */
-export function TierTable({ product, qty, onPick }) {
+/** Product page: every price level (see `levelRows`), with the one for the chosen quantity highlighted. Click a row to pick it. */
+export function TierTable({ rows, qty, onPick }) {
   const { t } = useApp()
-  const rows = tierRows(product)
   if (rows.length < 2) return null
   const current = rows.findLast((r) => qty >= r.min) ?? rows[0]
-  const base = effectivePrice(product)
-  const saved = (base - current.price) * qty
+  const next = rows.find((r) => r.min > qty)
+  const saved = (rows[0].price - current.price) * qty
   return (
     <section className="mt-6 overflow-hidden rounded-2xl border border-brand-100" aria-label={t('tierTitle')}>
       <h2 className="flex items-center gap-2 bg-brand-50 px-4 py-3 text-sm font-bold text-brand-800"><TrendingDown size={16} /> {t('tierTitle')}</h2>
@@ -81,7 +78,7 @@ export function TierTable({ product, qty, onPick }) {
                     <span className={`h-2 w-2 shrink-0 rounded-full ${on ? 'bg-brand-600' : 'bg-slate-200'}`} />{r.label}
                   </button>
                 </td>
-                <td className={`px-2 py-2.5 text-right ${on ? 'font-extrabold text-brand-800' : 'font-semibold text-slate-700'}`}>{money(r.price)}</td>
+                <td className={`px-2 py-2.5 text-right ${on ? 'font-extrabold text-brand-800' : 'font-semibold text-slate-700'}`}>{rs(r.price)}</td>
                 <td className="px-4 py-2.5 text-right">{r.off > 0 ? <span className="chip bg-brand-100 text-brand-700">{r.off}%</span> : <span className="text-slate-300">—</span>}</td>
               </tr>
             )
@@ -90,11 +87,11 @@ export function TierTable({ product, qty, onPick }) {
       </table>
       <div className="space-y-1.5 border-t border-brand-100 px-4 py-3" aria-live="polite">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-          <span className="text-sm text-slate-600">{qty} × {money(current.price)}</span>
-          <span className="text-lg font-extrabold text-slate-900">{money(qty * current.price)}</span>
+          <span className="text-sm text-slate-600">{qty} × {rs(current.price)}</span>
+          <span className="text-lg font-extrabold text-slate-900">{rs(qty * current.price)}</span>
         </div>
-        {saved > 0 && <div className="text-sm font-bold text-brand-700">{fill(t('tierSaved'), { amount: money(saved), off: current.off })}</div>}
-        <NextTierHint product={product} qty={qty} />
+        {saved > 0 && <div className="text-sm font-bold text-brand-700">{fill(t('tierSaved'), { amount: rs(saved), off: current.off })}</div>}
+        {next && <NextTierHint more={next.min - qty} price={next.price} off={next.off} />}
       </div>
     </section>
   )

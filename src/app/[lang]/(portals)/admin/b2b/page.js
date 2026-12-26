@@ -1,5 +1,6 @@
-import { AdminB2B } from '@/views/b2b/B2B'
+import { Suspense } from 'react'
+import { BusinessReports } from '@/views/admin/BusinessReports'
 
 export default function Page() {
-  return <AdminB2B />
+  return <Suspense><BusinessReports /></Suspense>
 }

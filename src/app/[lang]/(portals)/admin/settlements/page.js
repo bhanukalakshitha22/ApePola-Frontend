@@ -1,5 +1,6 @@
-import { AdminSettlements } from '@/views/admin/Admin'
+import { Suspense } from 'react'
+import { AdminPayouts } from '@/views/admin/Payouts'
 
 export default function Page() {
-  return <AdminSettlements />
+  return <Suspense><AdminPayouts /></Suspense>
 }

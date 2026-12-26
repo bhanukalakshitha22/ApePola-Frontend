@@ -1,5 +1,6 @@
-import { SellerSubscription } from '@/views/b2b/B2B'
+import { Suspense } from 'react'
+import { Subscription } from '@/views/seller/Subscription'
 
 export default function Page() {
-  return <SellerSubscription />
+  return <Suspense><Subscription /></Suspense>
 }

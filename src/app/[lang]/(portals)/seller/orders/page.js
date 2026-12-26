@@ -1,5 +1,6 @@
-import { SellerOrders } from '@/views/seller/Seller'
+import { Suspense } from 'react'
+import { SellerOrders } from '@/views/seller/SellerOrders'
 
 export default function Page() {
-  return <SellerOrders />
+  return <Suspense><SellerOrders /></Suspense>
 }

@@ -1,6 +1,6 @@
-import { OrderSuccess } from '@/views/Checkout'
+import { OrderSuccess } from '@/views/Orders'
 
-export const metadata = { title: 'Order placed | ApePola', robots: { index: false, follow: true } }
+export const metadata = { title: 'Your order | ApePola', robots: { index: false, follow: true } }
 
 export default function Page() {
   return <OrderSuccess />

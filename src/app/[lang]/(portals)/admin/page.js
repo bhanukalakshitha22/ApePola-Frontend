@@ -1,5 +1,6 @@
-import { AdminDashboard } from '@/views/admin/Admin'
+import { Suspense } from 'react'
+import { AdminOverview } from '@/views/admin/Overview'
 
 export default function Page() {
-  return <AdminDashboard />
+  return <Suspense><AdminOverview /></Suspense>
 }

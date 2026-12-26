@@ -1,5 +1,6 @@
-import { B2BMessages } from '@/views/b2b/B2B'
+import { Suspense } from 'react'
+import { Messages } from '@/views/b2b/Messages'
 
 export default function Page() {
-  return <B2BMessages />
+  return <Suspense><Messages /></Suspense>
 }
